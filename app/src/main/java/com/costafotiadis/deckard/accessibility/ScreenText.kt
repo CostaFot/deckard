@@ -2,8 +2,11 @@ package com.costafotiadis.deckard.accessibility
 
 import kotlinx.serialization.Serializable
 
-/** One piece of text an app exposes, and how far down the screen it runs, in pixels. */
-data class ScreenTextItem(val text: String, val top: Int, val bottom: Int)
+/**
+ * One piece of text an app exposes, and how far down the screen it runs, in pixels. [isWhole] says it is
+ * known to be all its author wrote and nothing else, so that no other piece belongs with it.
+ */
+data class ScreenTextItem(val text: String, val top: Int, val bottom: Int, val isWhole: Boolean = false)
 
 /**
  * Everything readable in the window in front, in reading order, on a screen [height] pixels tall.
@@ -27,7 +30,8 @@ data class RulesPost(val pieces: List<String>, val text: String, val certain: Li
 
 /**
  * What one accessibility node says about itself, copied off the live tree [depth] levels down it.
- * [type] is the class of view it says it is.
+ * [type] is the class of view it says it is, and [withLanguage] the part of what it says that the app
+ * names the language of, for a screen reader to say it right.
  */
 @Serializable
 internal data class NodeText(
@@ -41,6 +45,7 @@ internal data class NodeText(
     val depth: Int,
     val readable: Boolean,
     val scrolls: Boolean = false,
+    val withLanguage: String? = null,
 )
 
 /** The nodes of [app]'s window, parents before their children, on a display [width] by [height] pixels. */
@@ -59,7 +64,7 @@ internal data class ScreenNodes(val app: String, val width: Int, val height: Int
 
 /**
  * Text as the node had it, spaces at its ends included. [inPage] says whether it is part of a web
- * page, and [row] which entry of a list it belongs to.
+ * page, [row] which entry of a list it belongs to, and [isWhole] is as in [ScreenTextItem].
  */
 internal class TextPiece(
     val text: String,
@@ -68,6 +73,7 @@ internal class TextPiece(
     val inPage: Boolean = false,
     val row: ListRow? = null,
     val isPicture: Boolean = false,
+    val isWhole: Boolean = false,
 ) {
     val height get() = bottom - top
     val squashed by lazy { text.squash() }
@@ -83,7 +89,8 @@ internal class TextPiece(
 internal class ListRow(val top: Int, val bottom: Int, val isPage: Boolean = false)
 
 /**
- * Turns the nodes of a window into [ScreenText]. Only [postByRules] knows one app from another.
+ * Turns the nodes of a window into [ScreenText]. Only [postByRules] and [withoutAnswers] know one app
+ * from another.
  *
  * - A node can carry two texts, what it draws and what it tells a screen reader, and the longer one
  *   is kept: LinkedIn draws a collapsed post down to its "… more" and describes the whole of it. The
@@ -99,12 +106,12 @@ internal class ListRow(val top: Int, val bottom: Int, val isPage: Boolean = fals
  */
 internal fun screenText(screen: ScreenNodes): ScreenText {
     val pieces = mutableListOf<TextPiece>()
-    for (piece in TextReader(screen).readAll().filterNot { it.isPicture }) {
+    for (piece in TextReader(screen.withoutAnswers()).readAll().filterNot { it.isPicture }) {
         val last = pieces.lastOrNull()
         if (last != null && piece.continues(last)) pieces[pieces.lastIndex] = last + piece else pieces += piece
     }
     return ScreenText(
-        items = pieces.map { ScreenTextItem(it.text.trim(), it.top, it.bottom) },
+        items = pieces.map { ScreenTextItem(it.text.trim(), it.top, it.bottom, it.isWhole) },
         height = screen.height,
         hasRules = hasRules(screen.app),
         post = postByRules(screen.app, pieces, middle = screen.height / 2),
@@ -182,7 +189,15 @@ private class TextReader(private val screen: ScreenNodes) {
         val isLabelled = drawn.squash().let { it in described.squash() && it.length * 2 >= described.squash().length }
         val longer = if (isLabelled || drawn.trim().length >= described.trim().length) drawn else described
         if (longer.isBlank()) return null
-        return TextPiece(longer, top.coerceAtLeast(0), bottom.coerceAtMost(screen.height), inPage, row, isPicture = type in PICTURES)
+        return TextPiece(
+            text = longer,
+            top = top.coerceAtLeast(0),
+            bottom = bottom.coerceAtMost(screen.height),
+            inPage = inPage,
+            row = row,
+            isPicture = type in PICTURES,
+            isWhole = isReview(screen.app),
+        )
     }
 
     private fun NodeText.isOnScreen(): Boolean = readable && bottom > top && bottom > 0 && top < screen.height &&

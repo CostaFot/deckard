@@ -16,4 +16,5 @@ internal fun node(
     type: String? = "android.view.View",
     readable: Boolean = true,
     scrolls: Boolean = false,
-) = NodeText(type, text, description, left, top, right, bottom, depth, readable, scrolls)
+    withLanguage: String? = null,
+) = NodeText(type, text, description, left, top, right, bottom, depth, readable, scrolls, withLanguage)

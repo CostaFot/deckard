@@ -107,15 +107,17 @@ internal object PostPickerPrompt {
     /**
      * The pieces the [answer] names, put together into texts. On a screen that shows one text they
      * all belong to it. In a chat or a list each is a text of its own, and so is any piece with labels
-     * around it. Everywhere else the ones that follow each other are one text, since another cannot start
-     * without its author in between.
+     * around it or known to be whole. Everywhere else the ones that follow each other are one text, since
+     * another cannot start without its author in between.
      */
     private fun texts(answer: ApiClaudeScreen, screen: ScreenText): List<List<ScreenTextItem>> {
-        val labelled = answer.labelled.associateBy { it.piece }
-        val pieces = (answer.pieces + labelled.keys).filter { it - 1 in screen.items.indices }.distinct().sorted()
+        val whole = screen.items.indices.filter { screen.items[it].isWhole }.map { it + 1 }
+        val labelled = answer.labelled.associateBy { it.piece } - whole
+        val alone = labelled.keys + whole
+        val pieces = (answer.pieces + answer.labelled.map { it.piece }).filter { it - 1 in screen.items.indices }.distinct().sorted()
         val texts = pieces.fold(emptyList<List<Int>>()) { texts, piece ->
             val last = texts.lastOrNull()
-            val goesOn = last != null && piece !in labelled && last.last() !in labelled && when (answer.screen) {
+            val goesOn = last != null && piece !in alone && last.last() !in alone && when (answer.screen) {
                 ApiClaudeScreenKind.OneText -> true
                 ApiClaudeScreenKind.Chat, ApiClaudeScreenKind.Listing -> false
                 else -> last.last() == piece - 1

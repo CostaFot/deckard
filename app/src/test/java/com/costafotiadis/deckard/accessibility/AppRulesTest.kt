@@ -309,6 +309,49 @@ class AppRulesTest {
     }
 
     @Test
+    fun `Google Maps gives a review without the answers to its form, and a reply as it is`() {
+        val review = "We waited for an hour and it was worth every minute."
+        val withAnswers = "$review\nFood: 5 | Service: 3\nWait time: 30–60 min"
+        val nodes = arrayOf(
+            node(null, withAnswers, withLanguage = review),
+            node(withAnswers, depth = 1, withLanguage = review),
+            node("more", depth = 1),
+            node("Thank you for coming.\nThe team"),
+        )
+
+        assertEquals(listOf(review, "Thank you for coming.\nThe team"), read(MAPS, *nodes))
+        assertEquals(listOf(withAnswers, "more", "Thank you for coming.\nThe team"), read("com.example", *nodes))
+    }
+
+    @Test
+    fun `Google Maps gives all of a review it shows only the few lines of that were searched for`() {
+        val review = "We waited for an hour and it was worth every minute."
+        val texts = read(
+            MAPS,
+            node(null, "$review\nFood: 5", withLanguage = review),
+            node("… for an hour and it was worth… more", depth = 1, withLanguage = " for an hour and it was worth"),
+        )
+
+        assertEquals(listOf(review), texts)
+    }
+
+    @Test
+    fun `Google Maps gives an open review without the answers under it`() {
+        val texts = read(
+            MAPS,
+            node("We waited for an hour and it was worth every minute.", withLanguage = "We waited for an hour and it was worth every minute."),
+            node(null, "Food, 5"),
+            node("Food: 5", depth = 1),
+            node(null, "Good to know, Cash only, no cards"),
+            node("Good to know: Cash only, no cards", depth = 1),
+            node(null, "Thank you for coming."),
+            node("Thank you for coming.", depth = 1),
+        )
+
+        assertEquals(listOf("We waited for an hour and it was worth every minute.", "Thank you for coming."), texts)
+    }
+
+    @Test
     fun `there is no post without rules for the app or when its screen looks different`() {
         val feed = arrayOf(list(), row(300, 2300), words("Somebody wrote this and it is long enough", 300, 2300))
 
@@ -322,6 +365,8 @@ class AppRulesTest {
 
     private fun find(app: String, vararg nodes: NodeText) = screenText(screen(*nodes, app = app)).post
 
+    private fun read(app: String, vararg nodes: NodeText) = screenText(screen(*nodes, app = app)).items.map { it.text }
+
     private fun list() = node(null, top = 280, bottom = HEIGHT, scrolls = true)
 
     private fun row(top: Int, bottom: Int) = node(null, top = top, bottom = bottom, depth = 1)
@@ -332,6 +377,7 @@ class AppRulesTest {
         const val REDDIT = "com.reddit.frontpage"
         const val LINKEDIN = "com.linkedin.android"
         const val GMAIL = "com.google.android.gm"
+        const val MAPS = "com.google.android.apps.maps"
         val LONG = List(60) { "word$it" }.joinToString(" ")
     }
 }

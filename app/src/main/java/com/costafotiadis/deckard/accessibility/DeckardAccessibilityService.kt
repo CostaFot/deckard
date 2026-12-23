@@ -10,6 +10,8 @@ import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.Build
 import android.os.SystemClock
+import android.text.Spanned
+import android.text.style.LocaleSpan
 import android.view.Display
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -184,6 +186,7 @@ class DeckardAccessibilityService : AccessibilityService() {
             depth = depth,
             readable = seen && !node.isPassword && !node.isEditable,
             scrolls = node.isScrollable,
+            withLanguage = node.text?.partWithLanguage() ?: node.contentDescription?.partWithLanguage(),
         )
         if (!seen && (unseen == MAX_UNSEEN || bounds.top >= end)) return
         val children = if (seen && node.childCount >= LONG_LIST) inSight(node, bounds, end) else (0 until node.childCount).asSequence()
@@ -191,6 +194,13 @@ class DeckardAccessibilityService : AccessibilityService() {
         for (child in children.mapNotNull(node::getChild)) {
             copyTexts(child, depth + 1, unseenInside, end, into)
         }
+    }
+
+    /** The part of this text from the first word to the last that the app names the language of ([NodeText.withLanguage]). */
+    private fun CharSequence.partWithLanguage(): String? {
+        val text = this as? Spanned ?: return null
+        val spans = text.getSpans(0, text.length, LocaleSpan::class.java).ifEmpty { return null }
+        return text.substring(spans.minOf(text::getSpanStart), spans.maxOf(text::getSpanEnd))
     }
 
     /** Adds the page [app] keeps out of what it exposes ([viewLeftOutBy]), unless it is there already. */

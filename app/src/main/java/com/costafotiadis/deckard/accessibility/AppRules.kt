@@ -29,6 +29,38 @@ internal fun postByRules(app: String, pieces: List<TextPiece>, middle: Int): Rul
 internal fun viewLeftOutBy(app: String): String? = if (app == GMAIL) "$GMAIL:id/conversation_webview" else null
 
 /**
+ * These nodes without what the author of a review in Google Maps ticked on a form about the place, "Food: 5"
+ * or "Wait time: No wait". In a list of reviews that comes in one text with the review, and can be enough
+ * to make one of a few words long enough to judge, but only the review itself has its language named.
+ * The box around it describes the whole of it, even in a list searched for a word, where the text inside
+ * is no more than the lines around that word. So what is in the box is left out.
+ *
+ * On the page of a single review every answer is a text of its own ([isAnswerIn]).
+ */
+internal fun ScreenNodes.withoutAnswers(): ScreenNodes {
+    if (app != MAPS) return this
+    val kept = mutableListOf<NodeText>()
+    var box: NodeText? = null
+    for ((i, node) in nodes.withIndex()) {
+        if (box != null && node.depth > box.depth) continue
+        val isReview = node.isReview(app)
+        val isAnswer = nodes.getOrNull(i + 1)?.isAnswerIn(node) == true
+        box = node.takeIf { isReview || isAnswer }
+        if (!isAnswer) kept += if (isReview) node.copy(text = node.withLanguage, description = null) else node
+    }
+    return copy(nodes = kept)
+}
+
+/** Whether this is a review in Google Maps, which [ScreenNodes.withoutAnswers] leaves with nothing else in it. */
+internal fun NodeText.isReview(app: String): Boolean = app == MAPS && withLanguage != null
+
+/** Whether this is an answer to a form, "Food: 5", in a [box] that says it with other punctuation: "Food, 5". */
+private fun NodeText.isAnswerIn(box: NodeText): Boolean {
+    val said = box.description ?: return false
+    return depth > box.depth && text != null && text != said && text.filter(Char::isLetterOrDigit) == said.filter(Char::isLetterOrDigit)
+}
+
+/**
  * On Reddit every post, comment and advert is an entry of a list, with at least one label in it
  * ([withoutRedditLabels]). A long one that is scrolled to its middle has them all off the screen, and
  * is known by how much it says. Any other entry without a label is passed over for the nearest post:
@@ -132,6 +164,7 @@ private const val CERTAIN_WORDS = 20
 private const val REDDIT = "com.reddit.frontpage"
 private const val LINKEDIN = "com.linkedin.android"
 private const val GMAIL = "com.google.android.gm"
+private const val MAPS = "com.google.android.apps.maps"
 
 private const val COUNT = """-?[\d.,]+[kKmM]?"""
 private val CARD = Regex(

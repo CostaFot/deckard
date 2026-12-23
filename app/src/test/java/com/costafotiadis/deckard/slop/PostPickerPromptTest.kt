@@ -97,6 +97,22 @@ class PostPickerPromptTest {
     }
 
     @Test
+    fun `a piece known to be whole is never joined with another or cut`() {
+        val screen = ScreenText(
+            items = listOf(
+                ScreenTextItem("Thanks for coming, we hope to see you again", 600, 750),
+                ScreenTextItem("Great stay. The room was quiet", 1150, 1350, isWhole = true),
+                ScreenTextItem("Thank you for your review", 1500, 1600),
+            ),
+            height = 2400,
+        )
+        val label = ApiClaudeLabelled(2, "The room was", "was quiet")
+
+        assertEquals("Great stay. The room was quiet", pick(screen, 1, 2, 3, kind = OneText))
+        assertEquals("Great stay. The room was quiet", PostPickerPrompt.textInTheMiddle(ApiClaudeScreen(ManyTexts, emptyList(), emptyList(), listOf(label)), screen))
+    }
+
+    @Test
     fun `no text when the middle is a notice with the text behind it`() {
         val screen = screen("We use cookies" to 1000..1150, "Accept" to 1300..1400, "The post" to 700..1100, "more of it" to 1350..2300)
 

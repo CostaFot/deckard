@@ -307,6 +307,13 @@ they name an effect, they are not something he says, so they never go through `D
        LinkedIn post whole**: the node draws "… more" and describes all of it. The exception is a
        description that is the same text plus who sent it and when, which is how a chat does it. What
        pictures say is dropped, and password and editable fields are never read.
+       **Google Maps** puts what a reviewer ticked on a form ("Food: 5", "Wait time: No wait") at the end
+       of the review, in the same text, and that made reviews of 35 words long enough to judge. It names
+       the language of the review alone (`NodeText.withLanguage`, a `LocaleSpan`), so `withoutAnswers()`
+       cuts it there. The box around a review describes all of it, also in a list searched for a word that
+       shows only a few lines. Such a review is known to be whole, so whatever Claude answers it is never
+       joined with the owner's reply (`ScreenTextItem.isWhole`). Maps translates reviews by itself and says
+       so nowhere, so what gets judged can be a translation.
     2. `postByRules()` (`accessibility/AppRules.kt`) looks for the post without asking anybody, in the
        three apps it knows: **Reddit, LinkedIn and Gmail**. In the first two every post, comment and
        advert is an entry of a scrolling list, so the entry under the middle of the screen is the post.
@@ -336,8 +343,8 @@ they name an effect, they are not something he says, so they never go through `D
        where the pieces sit, because with thinking off Haiku cannot judge positions. A web page goes on
        saying what is behind a cookie notice, so Claude names the pieces of the notice too, and text
        behind one that takes up the middle is not judged.
-- **`screenshots/picker/check.py` scores all of this** on 208 saved screens, by running the app's own
-  code on them (`SavedScreensTest`) and asking Claude three times about each: 207 came out right every
+- **`screenshots/picker/check.py` scores all of this** on 222 saved screens, by running the app's own
+  code on them (`SavedScreensTest`) and asking Claude three times about each: 221 came out right every
   time on 2026-12-23, half of the answers in under 0.8 s, for under ten cents. **Run it after touching a
   prompt, a rule or `ScreenText.kt`.** A prompt tried through Claude Code instead looks fine when it is
   not. The screens are other people's posts, so they are gitignored and only in Costa's main checkout;
