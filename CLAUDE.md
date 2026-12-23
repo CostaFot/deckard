@@ -313,13 +313,18 @@ they name an effect, they are not something he says, so they never go through `D
        Reddit nests its lists: the pager around the page is not one, the post inside an entry that
        scrolls by itself does not split that entry up, and a strip of cards that runs across is no
        part of the entry it sits in.
+       What says it is a `ScrollView` is a page and never a list: LinkedIn puts one around the feed
+       whenever its bars have made way for it, and with that taken for a list the whole feed was one
+       entry. An article there is such a page without a list in it.
     3. `slop/FindMode`, picked in Settings, says what happens next in those apps. **Rules only** judges
        what the rules found and **never sends anything from them to Claude**, not even a screen the
        rules can make nothing of. **Rules, then Claude** (the default) has Claude take out what the
        rules left in, and hands Claude the whole screen when they found nothing.
        On Reddit an answer that drops a piece of 20 words or more (`RulesPost.certain`) is thrown away
        for what the rules found: nothing but what somebody wrote is that long there, and Haiku drops
-       the end of a long post now and then. LinkedIn and Gmail do have long pieces that are not the text.
+       the end of a long post now and then. With no piece in doubt it is not asked at all, which is
+       every post on LinkedIn: what somebody writes there is one piece, and all Claude ever did was add
+       the title of a link to it. Email and LinkedIn's articles do have long pieces that are not the text.
     4. **Every other app goes to Claude Haiku whole**, whichever mode is on. It gets a numbered list
        with how each piece starts and ends (`PostPickerPrompt`) and answers with what kind of screen it
        is and the numbers of the pieces somebody wrote to be read, held to a JSON schema. It never

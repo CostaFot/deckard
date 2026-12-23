@@ -77,11 +77,24 @@ internal fun withoutRedditLabels(text: String): String? {
     return if (LABEL.matches(said)) "" else null
 }
 
-/** On LinkedIn every post is an entry of a list, and the longest thing in it is what its author wrote. */
+/**
+ * On LinkedIn every post and comment is an entry of a list, and what its author wrote is one piece, the
+ * only long one in there. With two of those, a post and the one it passes on, the one closest to the
+ * middle is meant, and with none there is nothing to judge. An entry of one short line, such as the
+ * button that sorts the comments, is passed over for the closest one.
+ *
+ * An article is a page of its own, and all the sentences on it are the article.
+ */
 private fun linkedInPost(pieces: List<TextPiece>, middle: Int): RulesPost? {
-    val row = pieces.filterNot { it.inPage }.rowNearest(middle) ?: return null
-    val post = pieces.filter { it.row === row }
-    return RulesPost(pieces = post.map { it.text.trim() }, text = post.maxBy { it.words }.text.trim())
+    val onLinkedIn = pieces.filterNot { it.inPage }
+    val entries = onLinkedIn.groupBy { it.row }.values.filter { it.size > 1 || it.first().words >= MIN_WORDS_TO_DETECT }
+    val row = entries.flatten().rowNearest(middle) ?: onLinkedIn.rowNearest(middle) ?: return null
+    val entry = onLinkedIn.filter { it.row === row }
+    if (row.isPage) return RulesPost(pieces = entry.map { it.text.trim() }, text = entry.sentences())
+
+    val post = entry.filter { it.words >= MIN_WORDS_TO_DETECT }.minByOrNull { gap(it.top, it.bottom, middle) } ?: entry.maxBy { it.words }
+    val text = post.text.trim()
+    return RulesPost(pieces = listOf(text), text = text, certain = listOf(text))
 }
 
 /**
@@ -95,13 +108,18 @@ private fun gmailPost(pieces: List<TextPiece>, middle: Int): RulesPost? {
     }
     return RulesPost(
         pieces = email.map { it.text.trim() },
-        text = email.filter { it.isSentence }.joinToString("\n\n") { it.text.trim() },
+        text = email.sentences(),
     )
 }
 
-/** The list entry the [middle] of the screen falls in, or else the closest one to it. */
+private fun List<TextPiece>.sentences(): String = filter { it.isSentence }.joinToString("\n\n") { it.text.trim() }
+
+/** The list entry the [middle] of the screen falls in, or else the closest one to it, and a page only when there is no list. */
 private fun List<TextPiece>.rowNearest(middle: Int): ListRow? =
-    mapNotNull { it.row }.distinct().asReversed().minByOrNull { maxOf(it.top - middle, middle - it.bottom, 0) }
+    mapNotNull { it.row }.distinct().asReversed().minWithOrNull(compareBy({ it.isPage }, { gap(it.top, it.bottom, middle) }))
+
+/** How far [middle] is from what runs from [top] to [bottom], which is nothing when it is in there. */
+private fun gap(top: Int, bottom: Int, middle: Int): Int = maxOf(top - middle, middle - bottom, 0)
 
 private val TextPiece.words: Int get() = squashed.split(' ').size
 

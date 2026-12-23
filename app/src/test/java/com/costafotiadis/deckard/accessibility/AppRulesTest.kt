@@ -163,7 +163,7 @@ class AppRulesTest {
     }
 
     @Test
-    fun `LinkedIn gives the longest text of the post in the middle, even when a picture is what is there`() {
+    fun `LinkedIn gives what the author of the post in the middle wrote, even when a picture is what is there`() {
         val post = find(
             LINKEDIN,
             list(),
@@ -172,11 +172,77 @@ class AppRulesTest {
             words("What Jane wrote, all of it, from start to end", 400, 600),
             words("Comment", 1700, 1800),
             row(1820, 2300),
-            words("A longer text by somebody else entirely, a good way further down the screen", 1820, 2300),
+            words(LONG, 1820, 2300),
         )
 
-        assertEquals(listOf("Jane Smith", "What Jane wrote, all of it, from start to end", "Comment"), post?.pieces)
-        assertEquals("What Jane wrote, all of it, from start to end", post?.text)
+        assertEquals(certain("What Jane wrote, all of it, from start to end"), post)
+    }
+
+    @Test
+    fun `LinkedIn gives the post in the middle when its bars have made way for the feed`() {
+        val post = find(
+            LINKEDIN,
+            node(null, bottom = HEIGHT, type = SCROLL_VIEW, scrolls = true),
+            node("Search", bottom = 100, depth = 1),
+            node(null, top = 110, bottom = HEIGHT, depth = 1, scrolls = true),
+            node(null, top = 110, bottom = 900, depth = 2),
+            node("Jane Smith", top = 110, bottom = 200, depth = 3),
+            node("$LONG and more", top = 200, bottom = 900, depth = 3),
+            node(null, top = 920, bottom = 2300, depth = 2),
+            node("Kim Jones", top = 920, bottom = 1000, depth = 3),
+            node(LONG, top = 1000, bottom = 2300, depth = 3),
+        )
+
+        assertEquals(certain(LONG), post)
+    }
+
+    @Test
+    fun `LinkedIn gives a comment when the button that sorts them is in the middle`() {
+        val post = find(
+            LINKEDIN,
+            list(),
+            row(1160, 1240),
+            words("Most relevant", 1160, 1240),
+            row(1260, 1700),
+            words("Jane Smith", 1260, 1310),
+            words(LONG, 1370, 1600),
+            words("Reply", 1600, 1700),
+        )
+
+        assertEquals(certain(LONG), post)
+    }
+
+    @Test
+    fun `LinkedIn gives the closest of the two when a post passes on another one`() {
+        fun post(first: String, second: String, secondTop: Int) = find(
+            LINKEDIN,
+            list(),
+            row(300, 2300),
+            words("Jane Smith", 300, 440),
+            words(first, 450, 600),
+            words("Kim Jones", secondTop - 100, secondTop - 10),
+            words(second, secondTop, 2200),
+        )
+        val longer = "$LONG and more"
+
+        assertEquals(certain(LONG), post(LONG, longer, secondTop = 1900))
+        assertEquals(certain(longer), post(LONG, longer, secondTop = 1300))
+        assertEquals(certain(LONG), post("Read this", LONG, secondTop = 1900))
+    }
+
+    @Test
+    fun `LinkedIn gives all there is of an article`() {
+        val post = find(
+            LINKEDIN,
+            node("The title of the article, in the bar", bottom = 200),
+            node(null, top = 200, bottom = HEIGHT, type = SCROLL_VIEW, scrolls = true),
+            words("The first paragraph of what she wrote", 200, 1100),
+            words("In short", 1120, 1200),
+            words("and the second paragraph of what she wrote", 1220, HEIGHT),
+        )
+
+        assertEquals(listOf("The first paragraph of what she wrote", "In short", "and the second paragraph of what she wrote"), post?.pieces)
+        assertEquals("The first paragraph of what she wrote\n\nand the second paragraph of what she wrote", post?.text)
     }
 
     @Test
@@ -192,7 +258,7 @@ class AppRulesTest {
             node("Slide two", top = 700, bottom = 2000, left = 720, right = WIDTH, depth = 4),
         )
 
-        assertEquals(RulesPost(listOf(written), written), post)
+        assertEquals(certain(written), post)
     }
 
     @Test
@@ -231,6 +297,8 @@ class AppRulesTest {
         assertNull(find(REDDIT, *feed))
         assertNull(find(LINKEDIN, words("Somebody wrote this and it is long enough", 300, 2300)))
     }
+
+    private fun certain(text: String) = RulesPost(listOf(text), text, certain = listOf(text))
 
     private fun find(app: String, vararg nodes: NodeText) = screenText(screen(*nodes, app = app)).post
 

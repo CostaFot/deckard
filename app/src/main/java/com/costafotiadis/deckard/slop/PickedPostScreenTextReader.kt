@@ -58,13 +58,14 @@ class PickedPostScreenTextReader @Inject constructor(
     }
 
     /**
-     * The text of a post the rules found, gone over by the picker if that is what was asked for. When
-     * it has no answer, or would leave nothing at all of the post, what the rules made of it stands.
+     * The text of a post the rules found, gone over by the picker if that is what was asked for and there
+     * is anything in it that the rules are not certain of. When the picker has no answer, or would leave
+     * nothing at all of the post, what the rules made of it stands.
      * So it does when the answer leaves out a piece the rules are certain of: the model now and then
      * drops the end of a long post, and then the rest of what it says about that post is no good either.
      */
     private suspend fun cleanedUp(post: RulesPost): String {
-        if (isRulesOnly || !postPicker.isReady) {
+        if (isRulesOnly || !postPicker.isReady || post.certain.containsAll(post.pieces)) {
             logDebug { "rules found ${wordCount(post.text)} words" }
             return post.text
         }

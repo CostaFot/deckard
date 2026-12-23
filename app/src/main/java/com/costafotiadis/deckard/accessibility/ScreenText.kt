@@ -20,7 +20,8 @@ data class ScreenText(
  * The post in the middle of the screen, found without asking anybody ([postByRules]). [pieces] is all
  * the text that comes with it, in reading order, and [text] is the part of that the rules take for
  * its author's. [certain] are the pieces there is no doubt about, so that an answer from
- * [com.costafotiadis.deckard.slop.PostPicker.cleanUp] without one of them is a wrong answer.
+ * [com.costafotiadis.deckard.slop.PostPicker.cleanUp] without one of them is a wrong answer, and there
+ * is nothing to ask when that is all of them.
  */
 data class RulesPost(val pieces: List<String>, val text: String, val certain: List<String> = emptyList())
 
@@ -75,8 +76,11 @@ internal class TextPiece(
         TextPiece(text + next.text, minOf(top, next.top), maxOf(bottom, next.bottom), inPage, row)
 }
 
-/** One entry of a list that runs down the screen, such as a post in a feed. */
-internal class ListRow(val top: Int, val bottom: Int)
+/**
+ * One entry of a list that runs down the screen, such as a post in a feed. What scrolls without being a
+ * list has a single one, which is all there is on its page ([isPage]): an article, say.
+ */
+internal class ListRow(val top: Int, val bottom: Int, val isPage: Boolean = false)
 
 /**
  * Turns the nodes of a window into [ScreenText]. Only [postByRules] knows one app from another.
@@ -131,22 +135,25 @@ private class TextReader(private val screen: ScreenNodes) {
      * post drawn short and described in full, the node is kept and the pieces it covers are not.
      *
      * A list inside an entry of another list does not split that entry up: Reddit scrolls the
-     * paragraphs of an open post on their own. One that runs across, a strip of cards, has entries
+     * paragraphs of an open post on their own. It does split up a page, which is what a feed sits in
+     * along with bars that make way when it scrolls. One that runs across, a strip of cards, has entries
      * with no width in common, and what those say is not part of the entry the strip is in.
      */
     private fun read(inPage: Boolean, row: ListRow?): List<TextPiece> {
         val index = next++
         val node = screen.nodes[index]
         val page = inPage || node.type == WEB_PAGE
+        val rowHere = row ?: ListRow(node.top, node.bottom, isPage = true).takeIf { node.scrolls && node.type == SCROLL_VIEW }
         val entries = if (page) emptyList() else entriesOf(index)
         val runsAcross = entries.isNotEmpty() && entries.maxOf { it.left } >= entries.minOf { it.right }
         val inside = buildList {
             while (next < screen.nodes.size && screen.nodes[next].depth > node.depth) {
                 val child = screen.nodes[next]
                 val childRow = when {
-                    child !in entries -> row
+                    child !in entries -> rowHere
                     runsAcross -> null
-                    else -> row ?: ListRow(child.top, child.bottom)
+                    rowHere == null || rowHere.isPage -> ListRow(child.top, child.bottom)
+                    else -> rowHere
                 }
                 addAll(read(page, childRow))
             }
@@ -158,11 +165,11 @@ private class TextReader(private val screen: ScreenNodes) {
 
     /**
      * The entries on the screen of the node at [index], if it is a list. A pager is not one, or the
-     * whole page would be a single entry.
+     * whole page would be a single entry, and neither is what scrolls a page.
      */
     private fun entriesOf(index: Int): List<NodeText> {
         val list = screen.nodes[index]
-        if (!list.scrolls || list.type == PAGER) return emptyList()
+        if (!list.scrolls || list.type == PAGER || list.type == SCROLL_VIEW) return emptyList()
         return screen.nodes.subList(index + 1, screen.nodes.size).takeWhile { it.depth > list.depth }
             .filter { it.depth == list.depth + 1 && it.isOnScreen() }
     }
@@ -200,6 +207,7 @@ private fun String.squash(): String = split(SPACES).filter { it.isNotEmpty() }.j
 
 internal const val WEB_PAGE = "android.webkit.WebView"
 internal const val PAGER = "androidx.viewpager.widget.ViewPager"
+internal const val SCROLL_VIEW = "android.widget.ScrollView"
 private val BOXES = setOf("android.widget.FrameLayout", WEB_PAGE)
 private val PICTURES = setOf("android.widget.Image", "android.widget.ImageView", "android.widget.ImageButton")
 private const val OPENING = "([{\u201C\u2018\u00AB"

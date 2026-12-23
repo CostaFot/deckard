@@ -92,6 +92,14 @@ class PickedPostScreenTextReaderTest {
     }
 
     @Test
+    fun `does not ask Claude about a post the rules are certain of`() = runTest {
+        givenScreen(ANY_APP.copy(hasRules = true, post = RulesPost(listOf("The post"), "The post", certain = listOf("The post"))))
+
+        assertText("The post")
+        assertEquals(listOf("captured"), order)
+    }
+
+    @Test
     fun `names the accessibility service when it is off`() = runTest {
         assertUnavailable(ScreenReadFailure.NoAccessibilityService)
     }
