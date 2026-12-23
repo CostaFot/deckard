@@ -59,14 +59,25 @@ wrote and a model tidied up is neither of the other two, and calling it either i
 <!-- shot: a swipe read of a page that is half hand-written and half generated, which is what puts the third ink and the composition bar on the card -->
 <img src="assets/screenshots/verdict-assisted.png" width="420" alt="Someone started this. Something else finished it.">
 
+## What leaves the phone
+
+Nothing, until you ask. Then:
+
+- The text on the screen goes to Claude, which says which of it is the post. Of a long piece it gets
+  how that starts and ends, of a short one all of it.
+- The whole post goes to Pangram. Pangram makes a page of every check, and anyone with the link can open
+  it. **View full analysis** on the card takes you there.
+
+What you are typing is never read, and neither are passwords. He talks to nobody else.
+
+He has rules of his own for Reddit, LinkedIn and Gmail. Pick **Rules only** in the settings and nothing
+from those three goes to Claude, and he answers a second sooner. Any other app needs Claude either way.
+
 ## Notes and limits
 
 Under 50 words he will not guess. That is Pangram's own floor.
 
 He judges the post in the middle of the screen, so scroll the one you are asking about there.
 
-Nothing is read until you ask. Then the start and end of each piece of text on the screen go to
-Claude, and the whole post goes to Pangram. What you are typing is never read.
-
-He has rules of his own for Reddit, LinkedIn and Gmail. Pick **Rules only** in the settings and nothing
-from those three goes to Claude, and he answers a second sooner. Any other app needs Claude either way.
+Of anything over 5,000 words he checks only the start, so one text costs $2.50 at most. The limit is
+yours to pick in the settings, up to none at all.
