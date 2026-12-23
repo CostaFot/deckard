@@ -132,10 +132,11 @@ apksigner sign --alignment-preserved true --v1-signing-enabled false --ks <keyst
 ```
 
 - **F-Droid builds the tagged commit itself**, and can only ship our signature when its APK comes out
-  byte for byte like ours. Those two flags are part of that: without them `apksigner` moves the files in
-  the APK or adds some of its own, and the signature fits no other build. So is building from a plain
-  clone: in a git worktree Gradle can't find the commit to write into
-  `META-INF/version-control-info.textproto`.
+  byte for byte like ours. It did on 2026-12-23, with its own tool, and three things matter for that.
+  The two flags above: without them `apksigner` moves the files in the APK or adds some of its own, and
+  the signature fits no other build. A plain clone: in a git worktree Gradle can't find the commit to
+  write into `META-INF/version-control-info.textproto`. And `--no-build-cache`: with what earlier builds
+  had left in the cache, `classes.dex` came out different.
 - It reads `versionCode` and `versionName` out of `app/build.gradle.kts` to notice a release, so they
   stay literal numbers there.
 - The store page comes from `fastlane/metadata/android/en-US`: the summary is one line of 80 characters
