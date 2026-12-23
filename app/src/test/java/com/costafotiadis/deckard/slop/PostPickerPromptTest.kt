@@ -8,6 +8,7 @@ import com.costafotiadis.deckard.net.model.ApiClaudeScreenKind
 import com.costafotiadis.deckard.net.model.ApiClaudeScreenKind.Chat
 import com.costafotiadis.deckard.net.model.ApiClaudeScreenKind.Listing
 import com.costafotiadis.deckard.net.model.ApiClaudeScreenKind.ManyTexts
+import com.costafotiadis.deckard.net.model.ApiClaudeScreenKind.Notice
 import com.costafotiadis.deckard.net.model.ApiClaudeScreenKind.OneText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -93,7 +94,15 @@ class PostPickerPromptTest {
         val screen = screen("by A, one, 2 likes" to 1000..1100, "by B, two, 3 likes" to 1150..1300)
         val answer = ApiClaudeScreen(ManyTexts, emptyList(), listOf(1), listOf(ApiClaudeLabelled(1, "one", "one"), ApiClaudeLabelled(2, "two", "two")))
 
-        assertEquals("two", PostPickerPrompt.textInTheMiddle(answer, screen))
+        assertEquals("two", PostPickerPrompt.textInTheMiddle(answer, screen)?.text)
+    }
+
+    @Test
+    fun `labels are for apps, and a web page has none`() {
+        val screen = ScreenText(listOf(ScreenTextItem("The post", 800, 1100, inPage = true), ScreenTextItem("and more of it", 1150, 1300, inPage = true)), 2400)
+        val answer = ApiClaudeScreen(OneText, emptyList(), listOf(1), listOf(ApiClaudeLabelled(2, "more of", "of it")))
+
+        assertEquals("The post\n\nand more of it", PostPickerPrompt.textInTheMiddle(answer, screen)?.text)
     }
 
     @Test
@@ -109,7 +118,7 @@ class PostPickerPromptTest {
         val label = ApiClaudeLabelled(2, "The room was", "was quiet")
 
         assertEquals("Great stay. The room was quiet", pick(screen, 1, 2, 3, kind = OneText))
-        assertEquals("Great stay. The room was quiet", PostPickerPrompt.textInTheMiddle(ApiClaudeScreen(ManyTexts, emptyList(), emptyList(), listOf(label)), screen))
+        assertEquals("Great stay. The room was quiet", PostPickerPrompt.textInTheMiddle(ApiClaudeScreen(ManyTexts, emptyList(), emptyList(), listOf(label)), screen)?.text)
     }
 
     @Test
@@ -130,19 +139,30 @@ class PostPickerPromptTest {
     }
 
     @Test
-    fun `no text when it names nothing or nothing real`() {
+    fun `no pieces when it names nothing or nothing real, unless a notice is all there is`() {
         val screen = screen("Jane" to 100..160, "Like" to 200..260)
 
-        assertNull(pick(screen))
-        assertNull(pick(screen, 0))
-        assertNull(pick(screen, 7, -1))
+        assertEquals("", pick(screen))
+        assertEquals("", pick(screen, 0))
+        assertEquals("", pick(screen, 7, -1))
+        assertNull(pick(screen, kind = Notice))
+    }
+
+    @Test
+    fun `says which nodes the text is made of and whether it is the only one`() {
+        val jane = ScreenTextItem("Jane", 1000, 1050, nodes = listOf(3), inPage = true)
+        val post = ScreenTextItem("The post", 1100, 1300, nodes = listOf(5, 6), inPage = true)
+        val screen = ScreenText(listOf(jane, post), height = 2400)
+
+        assertEquals(PickedText(listOf(post), isAlone = false), PostPickerPrompt.textInTheMiddle(ApiClaudeScreen(ManyTexts, emptyList(), listOf(2), emptyList()), screen))
+        assertEquals(PickedText(listOf(post), isAlone = true), PostPickerPrompt.textInTheMiddle(ApiClaudeScreen(OneText, emptyList(), listOf(2), emptyList()), screen))
     }
 
     private fun pick(screen: ScreenText, vararg pieces: Int, kind: ApiClaudeScreenKind = ManyTexts, notice: List<Int> = emptyList()) =
-        PostPickerPrompt.textInTheMiddle(ApiClaudeScreen(kind, notice, pieces.toList(), emptyList()), screen)
+        PostPickerPrompt.textInTheMiddle(ApiClaudeScreen(kind, notice, pieces.toList(), emptyList()), screen)?.text
 
     private fun cut(text: String, first: String, last: String) =
-        PostPickerPrompt.textInTheMiddle(ApiClaudeScreen(ManyTexts, emptyList(), listOf(1), listOf(ApiClaudeLabelled(1, first, last))), screen(text to 1000..1300))
+        PostPickerPrompt.textInTheMiddle(ApiClaudeScreen(ManyTexts, emptyList(), listOf(1), listOf(ApiClaudeLabelled(1, first, last))), screen(text to 1000..1300))?.text
 
     private fun screen(vararg pieces: Pair<String, IntRange>) =
         ScreenText(pieces.map { (text, rows) -> ScreenTextItem(text, rows.first, rows.last) }, height = 2400)

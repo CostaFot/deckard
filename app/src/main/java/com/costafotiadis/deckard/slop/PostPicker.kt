@@ -2,6 +2,18 @@ package com.costafotiadis.deckard.slop
 
 import com.costafotiadis.common.result.Result
 import com.costafotiadis.deckard.accessibility.ScreenText
+import com.costafotiadis.deckard.accessibility.ScreenTextItem
+
+/**
+ * What a [PostPicker] makes of a screen: the [pieces] of the text in the middle, and whether that is the
+ * only text there ([isAlone]). No pieces means that it could not name any, which happens with a long
+ * article as well, when there is a table, some code or a run of links in the middle.
+ */
+data class PickedText(val pieces: List<ScreenTextItem>, val isAlone: Boolean) {
+
+    /** What there is of it on the screen. */
+    val text: String get() = pieces.joinToString("\n\n") { it.text }
+}
 
 /** Tells the text someone is looking at from everything else on their screen. */
 interface PostPicker {
@@ -9,9 +21,9 @@ interface PostPicker {
     /** Whether it can be asked at all, which takes a key. */
     val isReady: Boolean
 
-    /** The text in the middle of [screen], untouched, or null when there is nothing to read on it. */
-    suspend fun pick(screen: ScreenText): Result<Throwable, String?>
+    /** The text in the middle of [screen], untouched, or null when there is a notice in front of it. */
+    suspend fun pick(screen: ScreenText): Result<Throwable, PickedText?>
 
-    /** What is left of a post once everything but its text is gone from its [pieces], or null when nothing is. */
-    suspend fun cleanUp(pieces: List<String>): Result<Throwable, String?>
+    /** Which of the [pieces] of a post are not its text, by index: a name, a button, how to unsubscribe from an email. */
+    suspend fun findExtras(pieces: List<String>): Result<Throwable, Set<Int>>
 }

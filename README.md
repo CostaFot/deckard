@@ -48,7 +48,7 @@ verdict instead of calling out. It needs no Pangram key either:
 
 | Do | He |
 |---|---|
-| Double tap the left-edge tab | finds the post in the middle of the screen and judges it, all of it, even when the feed cuts it short |
+| Double tap the left-edge tab | finds the post in the middle of the screen and judges it, all of it, even when the feed cuts it short or it goes on past the edges of the screen |
 | Share text to Deckard from any app | judges what you shared |
 | Tap the X | sends him away |
 
@@ -64,6 +64,10 @@ wrote and a model tidied up is neither of the other two, and calling it either i
 Under 50 words he will not guess. That is Pangram's own floor.
 
 He judges the post in the middle of the screen, so scroll the one you are asking about there.
+
+A long post on Reddit he has to scroll through, and he puts it back where it was. That takes a few
+seconds, and before Android 14 you can watch him do it. Somewhere past 5,000 words he may give up
+and judge the part you can see.
 
 Nothing is read until you ask. Then the start and end of each piece of text on the screen go to
 Claude, and the whole post goes to Pangram. What you are typing is never read.

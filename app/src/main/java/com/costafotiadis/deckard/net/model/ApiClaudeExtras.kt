@@ -5,9 +5,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 
-/** What Claude makes of a single post: the numbers of the [pieces] that are its text. */
+/** What Claude makes of a single post: the numbers of the pieces that are not its text, the [extras]. */
 @Serializable
-data class ApiClaudePieces(val pieces: List<Int>) {
+data class ApiClaudeExtras(val extras: List<Int>) {
 
     companion object {
         /** The schema that holds Claude to this shape, without which it sometimes thinks out loud. */
@@ -15,8 +15,8 @@ data class ApiClaudePieces(val pieces: List<Int>) {
             """
             {
               "type": "object",
-              "properties": {"pieces": {"type": "array", "items": {"type": "integer"}}},
-              "required": ["pieces"],
+              "properties": {"extras": {"type": "array", "items": {"type": "integer"}}},
+              "required": ["extras"],
               "additionalProperties": false
             }
             """,

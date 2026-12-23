@@ -311,8 +311,8 @@ right, so it is in plain words.
   qualifiers in `di/ScreenTextModule.kt`.
 - **`PickedPostScreenTextReader`** (`@PickedPostScreenText`, **in use**) works in steps, and which one
   does what is the design:
-    1. `DeckardAccessibilityService` copies the nodes of the front app window, and `screenText()`
-       (`accessibility/ScreenText.kt`) turns them into pieces of text in the app's own order. For each
+    1. `DeckardAccessibilityService` copies the nodes of the front app window (`WindowReader`), and
+       `screenText()` (`accessibility/ScreenText.kt`) turns them into pieces of text in the app's own order. For each
        node it keeps the longer of `text` and `contentDescription`, which is what gets a **collapsed
        LinkedIn post whole**: the node draws "… more" and describes all of it. The exception is a
        description that is the same text plus who sent it and when, which is how a chat does it. What
@@ -341,11 +341,12 @@ right, so it is in plain words.
        what the rules found and **never sends anything from them to Claude**, not even a screen the
        rules can make nothing of. **Rules, then Claude** (the default) has Claude take out what the
        rules left in, and hands Claude the whole screen when they found nothing.
-       On Reddit an answer that drops a piece of 20 words or more (`RulesPost.certain`) is thrown away
-       for what the rules found: nothing but what somebody wrote is that long there, and Haiku drops
-       the end of a long post now and then. With no piece in doubt it is not asked at all, which is
-       every post on LinkedIn: what somebody writes there is one piece, and all Claude ever did was add
-       the title of a link to it. Email and LinkedIn's articles do have long pieces that are not the text.
+       Claude is asked which pieces are **not** the text (`findExtras`), and never gets to take out one the
+       rules are sure of (`RulesPost.certain`), because Haiku drops the end of a long post now and then. On
+       Reddit that is everything from the first piece of 20 words to the last, and in a comment every
+       sentence. With no piece in doubt it is not asked at all, which is everything on LinkedIn: a post there
+       is one piece, and how an article is built tells it from the rest. An email does have long pieces that
+       are not the text.
     4. **Every other app goes to Claude Haiku whole**, whichever mode is on. It gets a numbered list
        with how each piece starts and ends (`PostPickerPrompt`) and answers with what kind of screen it
        is and the numbers of the pieces somebody wrote to be read, held to a JSON schema. It never
@@ -354,16 +355,40 @@ right, so it is in plain words.
        where the pieces sit, because with thinking off Haiku cannot judge positions. A web page goes on
        saying what is behind a cookie notice, so Claude names the pieces of the notice too, and text
        behind one that takes up the middle is not judged.
-- **`screenshots/picker/check.py` scores all of this** on 223 saved screens, by running the app's own
-  code on them (`SavedScreensTest`) and asking Claude three times about each: 222 came out right every
-  time on 2026-12-23, half of the answers in under 0.8 s, for under ten cents. **Run it after touching a
+    5. **All of the text is judged, and not just the part on the screen** (COS-471). There are two ways to the
+       rest, and an app that has neither, or a post that has nothing out of sight, costs no time:
+        - **A page that is all there** (`WebPage`): Chrome, Firefox, the emails in Gmail and the articles in
+          LinkedIn hand over what is past the edges of the screen too, menus, related articles and comments
+          along with it. It is read outward from the middle of the screen while Claude is still answering
+          (`WindowReader.readOn`), so it adds nothing to the wait. Which of it is the same text is told from
+          how the page is built: the paragraphs of a text sit side by side in one box and what goes around it
+          sits in others. A second question to Claude was tried on 90 pages, took longer and did worse. With
+          several texts on the screen the next name or button is where one ends, so an article that opens
+          with somebody's comments can come out cut short (COS-507 has the pages that do).
+        - **A long post on Reddit** (`LongPost`, `LiveList`): that app says no more than it draws, so the list
+          is scrolled to where the post starts, then to where it ends, and back to where it was. A picture of
+          the window (`Still`) hides it from Android 14 on; before that it can be seen. A read of a list that
+          is moving has pieces missing and in the wrong place, so one only counts when it has all but stopped.
+          Two looks are put together where a text that is in both only once says how they fit, and only if all
+          else they share is the same (`joinedWith`): "=====" or a name can be anywhere in a story. When
+          nothing says so, as with a big picture in between, it is **the whole post or what is on the screen,
+          never a text with a gap in it**. How far to go back is known for certain or not at all: either plenty
+          of text agrees on it, or it is how far the list was dragged, or it is what the list's own scroll
+          events say. Never send it back past the top, which is how Reddit is asked to refresh. Claude only
+          has a say in what comes before the first paragraph, since it took the last line of a story for a
+          link now and then. About 800 words a second from the top of a post and half that from further
+          down, and after 12 seconds it gives up (COS-506).
+- **`screenshots/picker/check.py` scores all of this** on 239 saved screens, by running the app's own
+  code on them (`SavedScreensTest`) and asking Claude three times about each: 238 came out right every
+  time on 2026-12-24, half of the answers in under 0.7 s, for under ten cents. **Run it after touching a
   prompt, a rule or `ScreenText.kt`.** A prompt tried through Claude Code instead looks fine when it is
   not. The screens are other people's posts, so they are gitignored and only in Costa's main checkout;
   the ones that need no Claude also run with the unit tests there, and CI skips them.
-- A browser works out what a page says only once somebody asks, so `screenNodes()` keeps asking until
+- A browser works out what a page says only once somebody asks, so `readWindow()` keeps asking until
   the page is no longer one big empty box, and the service empties its node cache before every read:
-  it listens to no events, so nothing else would tell it that the screen has changed. Gmail leaves the
-  body of an email out until it is scrolled, and hands it over when asked for that view by its id.
+  it listens to no events but those of a list it is scrolling, so nothing else would tell it that the
+  screen has changed. Gmail leaves the body of an email out until it is scrolled, and hands it over when
+  asked for that view by its id.
 - **Some apps hand over nothing.** YouTube exposes the names and buttons around its comments and not
   the comments, not even in hidden nodes. No prompt can fix that; it takes a screenshot (COS-455).
   Android does it too: while an app has a menu or a tip open that takes every touch, it lists only

@@ -2,7 +2,7 @@
     <!-- Read from the manifest and accessibility_service_config.xml, not from Kotlin. -->
     <string name="share_to_deckard_label">Judge with Deckard</string>
     <string name="accessibility_service_label">Deckard screen context</string>
-    <string name="accessibility_service_description">When you double tap Deckard\'s tab, copies the text on your screen so he can find the post you\'re looking at. The start of each piece of text goes to Claude, and the post goes to Pangram. Nothing is read until you ask.</string>
+    <string name="accessibility_service_description">When you double tap Deckard\'s tab, copies the text in front of you, the part past the edges of the screen as well, so he can find the post you\'re looking at. A long post on Reddit he has to scroll through, and he puts it back where it was. The start of each piece of text goes to Claude, and the post goes to Pangram. Nothing is read until you ask.</string>
 
     <!--
       Deckard's voice. Named by DeckardVoice, which is the only file that decides which of these he

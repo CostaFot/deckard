@@ -2,9 +2,11 @@ package com.costafotiadis.deckard.slop
 
 import com.costafotiadis.common.coroutine.DispatcherProvider
 import com.costafotiadis.deckard.BuildConfig
+import com.costafotiadis.deckard.accessibility.PageReader
 import com.costafotiadis.deckard.accessibility.ScreenNodes
 import com.costafotiadis.deckard.accessibility.ScreenText
 import com.costafotiadis.deckard.accessibility.ScreenTextCapturer
+import com.costafotiadis.deckard.accessibility.WebPage
 import com.costafotiadis.deckard.accessibility.screenText
 import com.costafotiadis.deckard.di.NetworkModule
 import com.costafotiadis.deckard.keys.AiProvider
@@ -94,7 +96,8 @@ class SavedScreensTest {
         assumeTrue("no saved screens in $folder", labels.exists())
         return json.decodeFromString<Map<String, Label>>(labels.readText()).map { (name, label) ->
             val nodes = json.decodeFromString<ScreenNodes>(File(folder, "screens/$name.json").readText())
-            SavedScreen(name, label, screenText(nodes))
+            val hasRest = nodes.nodes.any { it.role != null || it.beyond }
+            SavedScreen(name, label, screenText(nodes).copy(rest = PageReader { WebPage(nodes) }.takeIf { hasRest }))
         }
     }
 

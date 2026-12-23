@@ -8,13 +8,14 @@ import com.costafotiadis.deckard.keys.AiProvider
 import com.costafotiadis.deckard.keys.ApiKeyStore
 import com.costafotiadis.deckard.net.AnthropicService
 import com.costafotiadis.deckard.net.NoApiKeyException
+import com.costafotiadis.deckard.net.model.ApiClaudeExtras
 import com.costafotiadis.deckard.net.model.ApiClaudeOutputConfig
 import com.costafotiadis.deckard.net.model.ApiClaudeOutputFormat
-import com.costafotiadis.deckard.net.model.ApiClaudePieces
 import com.costafotiadis.deckard.net.model.ApiClaudeRequest
 import com.costafotiadis.deckard.net.model.ApiClaudeScreen
 import com.costafotiadis.deckard.net.model.ApiClaudeThinking
 import com.costafotiadis.deckard.net.model.ApiClaudeTurn
+import com.costafotiadis.logging.logDebug
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -39,18 +40,17 @@ class ClaudePostPicker @Inject constructor(
 
     override val isReady: Boolean get() = apiKeyStore.has(AiProvider.Claude)
 
-    override suspend fun pick(screen: ScreenText): Result<Throwable, String?> = withContext(dispatcherProvider.io) {
+    override suspend fun pick(screen: ScreenText): Result<Throwable, PickedText?> = withContext(dispatcherProvider.io) {
         attempt {
             val answer = ask(PostPickerPrompt.WHOLE_SCREEN, screen.items.map { it.text }, ApiClaudeScreen.SCHEMA)
             PostPickerPrompt.textInTheMiddle(json.decodeFromString<ApiClaudeScreen>(answer), screen)
         }
     }
 
-    override suspend fun cleanUp(pieces: List<String>): Result<Throwable, String?> = withContext(dispatcherProvider.io) {
+    override suspend fun findExtras(pieces: List<String>): Result<Throwable, Set<Int>> = withContext(dispatcherProvider.io) {
         attempt {
-            val answer = ask(PostPickerPrompt.ONE_POST, pieces, ApiClaudePieces.SCHEMA)
-            val kept = json.decodeFromString<ApiClaudePieces>(answer).pieces.distinct().sorted().mapNotNull { pieces.getOrNull(it - 1) }
-            kept.joinToString("\n\n").ifEmpty { null }
+            val answer = ask(PostPickerPrompt.ONE_POST, pieces, ApiClaudeExtras.SCHEMA)
+            json.decodeFromString<ApiClaudeExtras>(answer).extras.map { it - 1 }.toSet()
         }
     }
 
@@ -71,7 +71,7 @@ class ClaudePostPicker @Inject constructor(
             ),
         )
         check(message.stopReason == END_TURN) { "Claude stopped early: ${message.stopReason}" }
-        return message.content.filter { it.type == "text" }.joinToString("") { it.text.orEmpty() }
+        return message.content.filter { it.type == "text" }.joinToString("") { it.text.orEmpty() }.also { logDebug { "Claude says $it" } }
     }
 
     private companion object {

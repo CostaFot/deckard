@@ -94,6 +94,41 @@ class AppRulesTest {
     }
 
     @Test
+    fun `every sentence of a comment on Reddit is certain, and in a post only the long ones are`() {
+        fun findUnder(label: String) = find(
+            REDDIT,
+            list(),
+            row(300, 1500),
+            words(label, 300, 400),
+            words("Locked", 400, 450),
+            words("I agree with all of that.", 450, 600),
+            words("Mostly.", 600, 650),
+            words(LONG, 650, 1400),
+            words("5 votes", 1400, 1500),
+        )
+
+        val comment = findUnder("Level 3 comment by jane, 10 days ago, 29 votes")
+        assertEquals(listOf("I agree with all of that.", "Mostly.", LONG), comment?.certain)
+        assertEquals("I agree with all of that.\n\nMostly.\n\n$LONG", comment?.text)
+        assertEquals(listOf(LONG), findUnder("Posted by u/jane, 5 days ago, 69 votes, 84 comments")?.certain)
+    }
+
+    @Test
+    fun `Reddit says where to scroll for the rest of a post or a comment that is cut off`() {
+        val label = words("Level 1 comment by jane, 2 hours ago, 3 votes", 280, 400)
+        val votes = words("3 votes", 2300, HEIGHT)
+        fun listIn(vararg entry: NodeText, isMoreAbove: Boolean = true, isMoreBelow: Boolean = true) =
+            find(REDDIT, node(null), list().copy(above = isMoreAbove, below = isMoreBelow), row(280, HEIGHT), *entry)?.list
+
+        assertEquals(1, listIn(label, words(LONG, 400, HEIGHT)))
+        assertEquals(1, listIn(words(LONG, 280, 2300), votes))
+        assertEquals(1, listIn(words(LONG, 280, HEIGHT)))
+        assertNull(listIn(label, words(LONG, 400, 2300), votes))
+        assertNull(listIn(words(LONG, 280, HEIGHT), isMoreAbove = false, isMoreBelow = false))
+        assertNull(listIn(words("From travel, Posted 3 hours ago, Lost in Rome, 12 upvotes, 4 comments", 280, HEIGHT)))
+    }
+
+    @Test
     fun `Reddit gives an open post whole when it scrolls by itself, on a page of a pager`() {
         val post = find(
             REDDIT,

@@ -1,12 +1,17 @@
 package com.costafotiadis.deckard.slop
 
 import com.costafotiadis.common.result.fold
+import com.costafotiadis.deckard.accessibility.PostReader
 import com.costafotiadis.deckard.accessibility.RulesPost
 import com.costafotiadis.deckard.accessibility.ScreenText
 import com.costafotiadis.deckard.accessibility.ScreenTextCapturer
+import com.costafotiadis.deckard.accessibility.WebPage
 import com.costafotiadis.deckard.net.ServiceFailure
 import com.costafotiadis.deckard.net.toServiceFailure
 import com.costafotiadis.logging.logDebug
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.measureTimedValue
@@ -36,7 +41,7 @@ class PickedPostScreenTextReader @Inject constructor(
         val post = screen?.post
         return when {
             screen == null || screen.items.isEmpty() -> ScreenReadResult.Unavailable(ScreenReadFailure.NoTextFound)
-            post != null -> found(cleanedUp(post))
+            post != null -> found(screen.long?.let { longPost(post, it) } ?: cleanedUp(wholeOf(post, screen)))
             screen.hasRules && isRulesOnly -> ScreenReadResult.Unavailable(ScreenReadFailure.NoPostFound)
             postPicker.isReady -> picked(screen)
             else -> ScreenReadResult.Unavailable(ScreenReadFailure.PickerFailed(ServiceFailure.NoKey))
@@ -45,46 +50,95 @@ class PickedPostScreenTextReader @Inject constructor(
 
     private val isRulesOnly: Boolean get() = findModeStore.selected.value == FindMode.Rules
 
-    private suspend fun picked(screen: ScreenText): ScreenReadResult {
+    /**
+     * The text the picker names, and on a web page the rest of it ([WebPage]). The page is read while the
+     * picker thinks. Only for a text that is alone on the screen is the end of that worth waiting for, since
+     * a comment or a review is short enough to have been read by then.
+     */
+    private suspend fun picked(screen: ScreenText): ScreenReadResult = coroutineScope {
+        val hasEnough = AtomicBoolean()
+        val page = async { screen.rest?.read(isEnough = hasEnough::get) }
         val (picked, took) = measureTimedValue { postPicker.pick(screen) }
-        return picked.fold(
+        picked.fold(
             ifError = {
+                hasEnough.set(true)
                 logDebug { "picker failed after $took: $it" }
                 ScreenReadResult.Unavailable(ScreenReadFailure.PickerFailed(it.toServiceFailure()))
             },
             ifSuccess = { text ->
-                logDebug { "picked ${wordCount(text.orEmpty())} words in $took" }
-                found(text.orEmpty())
+                hasEnough.set(text == null || text.pieces.isNotEmpty() && !text.isAlone)
+                val whole = text?.let { page.await()?.wholeOf(it) } ?: text?.text.orEmpty()
+                logDebug { "picked ${wordCount(text?.text.orEmpty())} words in $took, ${wordCount(whole)} with the rest" }
+                found(whole)
             },
         )
     }
 
+    private fun WebPage.wholeOf(picked: PickedText): String? =
+        if (picked.pieces.isEmpty()) textAround() else wholeText(picked.pieces, picked.isAlone)
+
     /**
-     * The text of a post the rules found, gone over by the picker if that is what was asked for and there
-     * is anything in it that the rules are not certain of. When the picker has no answer, or would leave
-     * nothing at all of the post, what the rules made of it stands.
-     * So it does when the answer leaves out a piece the rules are certain of: the model now and then
-     * drops the end of a long post, and then the rest of what it says about that post is no good either.
+     * The text of a post that has to be scrolled to be read. The picker goes over the part on the screen in the
+     * meantime, and only gets a say in what comes before the first paragraph: the title and what goes with that.
+     * From there on it is the rules that know, wherever in the post the screen was.
+     */
+    private suspend fun longPost(post: RulesPost, reader: PostReader): String? = coroutineScope {
+        val whole = async { reader.read() }
+        val extras = async { extrasIn(post).map(post.pieces::get).toSet() }
+        val read = whole.await() ?: return@coroutineScope null.also { extras.cancel() }
+        val start = read.pieces.takeWhile { it !in read.certain }.size
+        val kept = read.pieces.filterIndexed { i, piece -> if (i < start && piece in post.pieces) piece !in extras.await() else piece in read.text }
+        extras.cancel()
+        logDebug { "scrolled through ${wordCount(read.text)} words, ${wordCount(kept.joinToString(" "))} without the extras" }
+        kept.joinToString("\n\n")
+    }
+
+    /** A post the rules found, with the part of it that is out of sight if it is one that can be longer than the screen. */
+    private suspend fun wholeOf(post: RulesPost, screen: ScreenText): RulesPost =
+        if (post.nodes.isEmpty()) post else screen.rest?.read(isEnough = { false })?.wholePost(post) ?: post
+
+    /**
+     * The text of a post the rules found, without the extras the picker finds in it if that is what was
+     * asked for. It is not asked when the rules are certain of all of it, and never gets to take out a
+     * piece they are certain of. When it has no answer, or would leave nothing at all of the post, what the
+     * rules made of it stands.
+     *
+     * With a long email it now and then takes out whole paragraphs from the middle. A long piece can be
+     * the small print at the end, but between two others that are text it is text as well.
      */
     private suspend fun cleanedUp(post: RulesPost): String {
-        if (isRulesOnly || !postPicker.isReady || post.certain.containsAll(post.pieces)) {
+        if (!isAskedAbout(post)) {
             logDebug { "rules found ${wordCount(post.text)} words" }
             return post.text
         }
-        val (cleaned, took) = measureTimedValue { postPicker.cleanUp(post.pieces) }
-        return cleaned.fold(
+        val (answer, took) = measureTimedValue { postPicker.findExtras(post.pieces) }
+        return answer.fold(
             ifError = {
-                logDebug { "clean-up failed after $took: $it" }
+                logDebug { "rules found ${wordCount(post.text)} words, and the picker failed after $took: $it" }
                 post.text
             },
-            ifSuccess = { text ->
-                val isWhole = text != null && post.certain.all { it in text }
-                logDebug { "rules found ${wordCount(post.text)} words, cleaned up to ${wordCount(text.orEmpty())} in $took, whole: $isWhole" }
-                if (isWhole) text else post.text
+            ifSuccess = { extras ->
+                val long = post.pieces.indices.filter { wordCount(post.pieces[it]) >= LONG_PIECE_WORDS }
+                val sure = (long - extras).let { if (it.isEmpty()) emptyList() else long.filter { i -> i in it.first()..it.last() } }
+                val text = post.pieces.filterIndexed { i, piece -> i !in extras || i in sure || piece in post.certain }.joinToString("\n\n")
+                logDebug { "rules found ${wordCount(post.text)} words, ${wordCount(text)} without the extras found in $took" }
+                text.ifEmpty { post.text }
             },
         )
+    }
+
+    private fun isAskedAbout(post: RulesPost) = !isRulesOnly && postPicker.isReady && !post.certain.containsAll(post.pieces)
+
+    /** The pieces of [post], by number, that are not its author's: what the picker says, or the rules when it is not asked. */
+    private suspend fun extrasIn(post: RulesPost): Set<Int> {
+        val byRules = post.pieces.indices.filter { post.pieces[it] !in post.text }.toSet()
+        return if (isAskedAbout(post)) postPicker.findExtras(post.pieces).fold(ifError = { byRules }, ifSuccess = { it.toSet() }) else byRules
     }
 
     private fun found(text: String): ScreenReadResult =
         if (text.isBlank()) ScreenReadResult.Unavailable(ScreenReadFailure.NoPostFound) else ScreenReadResult.Text(text)
+
+    private companion object {
+        const val LONG_PIECE_WORDS = 20
+    }
 }

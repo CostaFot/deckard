@@ -21,7 +21,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -46,14 +45,14 @@ class ClaudePostPickerTest {
         val request = slot<ApiClaudeRequest>()
         coEvery { service.createMessage("made-up-key", capture(request)) } returns answer(ONE_POST)
 
-        picker.cleanUp(listOf("Jane", "The post"))
+        picker.findExtras(listOf("Jane", "The post"))
 
         assertEquals(PostPickerPrompt.ONE_POST, request.captured.system)
         assertEquals(
             """{"model":"claude-haiku-5-5","max_tokens":600,"system":"S",""" +
                 """"messages":[{"role":"user","content":"1 | 1 words | Jane\n2 | 2 words | The post"}],""" +
                 """"thinking":{"type":"disabled"},"output_config":{"effort":"low","format":{"type":"json_schema","schema":{"type":"object",""" +
-                """"properties":{"pieces":{"type":"array","items":{"type":"integer"}}},"required":["pieces"],""" +
+                """"properties":{"extras":{"type":"array","items":{"type":"integer"}}},"required":["extras"],""" +
                 """"additionalProperties":false}}}}""",
             Json.encodeToString(ApiClaudeRequest.serializer(), request.captured.copy(system = "S")),
         )
@@ -75,14 +74,14 @@ class ClaudePostPickerTest {
         coEvery { service.createMessage(any(), any()) } returns
             ApiClaudeMessage(listOf(ApiClaudeBlock("thinking"), ApiClaudeBlock("text", WHOLE_SCREEN)), "end_turn")
 
-        assertEquals("The post", picker.pick(screen).value())
+        assertEquals("The post", picker.pick(screen).value()?.text)
     }
 
     @Test
-    fun `cleans up a post to the pieces it names, in the order they were in`() = runTest {
-        coEvery { service.createMessage(any(), any()) } returns answer("""{"pieces":[4,2,2,9,0]}""")
+    fun `says which pieces of a post are not its text, counting from zero`() = runTest {
+        coEvery { service.createMessage(any(), any()) } returns answer("""{"extras":[3,1,1]}""")
 
-        assertEquals("The post\n\nand the rest", picker.cleanUp(listOf("Jane", "The post", "Edited", "and the rest")).value())
+        assertEquals(setOf(0, 2), picker.findExtras(listOf("Jane", "The post", "Edited", "and the rest")).value())
     }
 
     @Test
@@ -90,16 +89,13 @@ class ClaudePostPickerTest {
         coEvery { service.createMessage(any(), any()) } returns answer(WHOLE_SCREEN).copy(stopReason = "refusal")
 
         assertTrue(picker.pick(screen) is Result.Error)
-        assertTrue(picker.cleanUp(listOf("The post")) is Result.Error)
+        assertTrue(picker.findExtras(listOf("The post")) is Result.Error)
     }
 
     @Test
     fun `no pieces is a screen with no post, not an error`() = runTest {
         coEvery { service.createMessage(any(), any()) } returns answer("""{"screen":"nothing","notice":[],"pieces":[],"labelled":[]}""")
-        assertNull(picker.pick(screen).value())
-
-        coEvery { service.createMessage(any(), any()) } returns answer("""{"pieces":[]}""")
-        assertNull(picker.cleanUp(listOf("Like")).value())
+        assertEquals(PickedText(emptyList(), isAlone = false), picker.pick(screen).value())
     }
 
     @Test
@@ -121,10 +117,10 @@ class ClaudePostPickerTest {
 
     private fun answer(text: String) = ApiClaudeMessage(listOf(ApiClaudeBlock("text", text)), "end_turn")
 
-    private fun Result<Throwable, String?>.value() = (this as Result.Success).value
+    private fun <T> Result<Throwable, T>.value() = (this as Result.Success).value
 
     private companion object {
         const val WHOLE_SCREEN = """{"screen":"many texts","notice":[],"pieces":[2],"labelled":[]}"""
-        const val ONE_POST = """{"pieces":[2]}"""
+        const val ONE_POST = """{"extras":[1]}"""
     }
 }

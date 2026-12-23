@@ -64,7 +64,7 @@ class ScreenTextTest {
     fun `keeps the order of the app and clips a piece to the screen`() {
         val screen = screenText(screen(node("menu", top = 500, bottom = HEIGHT + 400), node("article", top = -50, bottom = 90)))
 
-        assertEquals(listOf(ScreenTextItem("menu", 500, HEIGHT), ScreenTextItem("article", 0, 90)), screen.items)
+        assertEquals(listOf(ScreenTextItem("menu", 500, HEIGHT, nodes = listOf(0)), ScreenTextItem("article", 0, 90, nodes = listOf(1))), screen.items)
     }
 
     @Test
@@ -110,6 +110,39 @@ class ScreenTextTest {
             read(node(null, type = WEB_PAGE), node("Home", right = 200, depth = 1), node("About", left = 210, depth = 1)),
         )
         assertEquals(listOf("One", "Two"), read(node("One "), node("Two")))
+    }
+
+    @Test
+    fun `the box around a web page that says all of it gives way to what is on the screen`() {
+        val texts = read(
+            node(null, type = WEB_PAGE),
+            node("First comment. Second comment. Third comment. ${"And so on. ".repeat(100)}", depth = 1),
+            node("Second comment.", depth = 2),
+            node("Third comment.", top = 300, bottom = 400, depth = 2),
+        )
+
+        assertEquals(listOf("Second comment.", "Third comment."), texts)
+    }
+
+    @Test
+    fun `the name of a link stays when what it draws says something else`() {
+        assertEquals(listOf("Link to this section", "#"), read(node(null, type = WEB_PAGE), node(null, "Link to this section", depth = 1), node("#", depth = 2)))
+    }
+
+    @Test
+    fun `leaves out what is past the edges of the screen`() {
+        assertEquals(listOf("Here"), read(node("Further down").copy(beyond = true), node("Here")))
+    }
+
+    @Test
+    fun `a list is in sight down to the bar that lies over the end of it`() {
+        val list = node(null, top = 280, bottom = HEIGHT, scrolls = true)
+        val entry = node("A comment", top = 2_200, bottom = HEIGHT, depth = 1)
+        val bar = node(null, top = 2_232, bottom = HEIGHT)
+        val button = node("Next comment", top = 2_100, bottom = 2_200, left = 900)
+
+        assertEquals(2_232, screen(list, entry, button, bar).bottomInSightOf(list = 0))
+        assertEquals(HEIGHT, screen(list, entry, button).bottomInSightOf(list = 0))
     }
 
     @Test

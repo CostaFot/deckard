@@ -23,6 +23,15 @@ internal fun postByRules(app: String, pieces: List<TextPiece>, middle: Int): Rul
 }
 
 /**
+ * Whether this is a page of [app] with all of a text in it to read, the part out of sight included. A web
+ * page is, and so is the page LinkedIn shows an article on.
+ */
+internal fun NodeText.isPage(app: String): Boolean = type == WEB_PAGE || app == LINKEDIN && type == SCROLL_VIEW
+
+/** Whether this is all of one email in Gmail, which puts each email of a conversation in a box with an id of its own. */
+internal val NodeText.isEmail: Boolean get() = id != null && id.startsWith("m#msg") && id.endsWith("-content")
+
+/**
  * The view, by its id, that [app] leaves out of what it exposes and hands over when asked for it by
  * name. Gmail does that with the body of an email until somebody scrolls it.
  */
@@ -87,26 +96,56 @@ private fun NodeText.isAnswerIn(box: NodeText): Boolean {
  * no label and is short is a topic, "Locked" or "Edited". What somebody has next to their name can be
  * as long as a sentence, and is told from what they wrote by the label, which has it in brackets.
  *
- * Nothing but what somebody wrote runs to [CERTAIN_WORDS] there. The longest that is not theirs is a
- * community's own notice, or the title of a link, at some fifteen.
+ * Nothing but what somebody wrote runs to [CERTAIN_WORDS] there, and neither does anything else stand
+ * between two such paragraphs. The longest that is not theirs is a community's own notice, or the title of a
+ * link, at some fifteen. A comment comes with neither, so in there every sentence is certain.
  */
 private fun redditPost(pieces: List<TextPiece>, middle: Int): RulesPost? {
+    val entry = redditEntry(pieces, middle) ?: return null
+    val isCard = entry.any { !withoutRedditLabels(it.text).isNullOrEmpty() }
+    val isCutOff = !isCard && !(entry.startsOnScreen && entry.endsOnScreen)
+    return redditPostIn(entry).copy(list = entry.first().row?.list?.takeIf { isCutOff })
+}
+
+/** The pieces of the entry on Reddit that is in the [middle] of the screen. */
+internal fun redditEntry(pieces: List<TextPiece>, middle: Int): List<TextPiece>? {
     val onReddit = pieces.filterNot { it.inPage }
     val unlabelled = onReddit.associateWith { withoutRedditLabels(it.text) }
     val entries = onReddit.groupBy { it.row }.values.filter { entry ->
         entry.any { unlabelled[it] != null } || entry.sumOf { it.words } >= MIN_WORDS_TO_DETECT
     }
     val row = entries.flatten().rowNearest(middle) ?: return null
-    val entry = onReddit.filter { it.row === row }
+    return onReddit.filter { it.row === row }
+}
+
+/**
+ * Whether the start of this entry is on the screen, and whether its end is. A post or a comment on Reddit has
+ * a label over what it says, and another one under it.
+ */
+internal val List<TextPiece>.startsOnScreen: Boolean get() = first().row?.goesOnAbove != true || first().isRedditLabel && !isJustLabels
+private val List<TextPiece>.endsOnScreen: Boolean get() = last().row?.goesOnBelow != true || last().isRedditLabel && !isJustLabels
+
+/** Whether its end is on the screen of a list that is in sight down to [bottom]. What is further down can be missing. */
+internal fun List<TextPiece>.endsAbove(bottom: Int): Boolean = endsOnScreen && (last().isRedditLabel && !isJustLabels || (last().row?.bottom ?: 0) <= bottom)
+
+private val List<TextPiece>.isJustLabels: Boolean get() = all { it.isRedditLabel }
+private val TextPiece.isRedditLabel: Boolean get() = withoutRedditLabels(text) == ""
+
+/** What somebody wrote in this [entry] on Reddit. */
+internal fun redditPostIn(entry: List<TextPiece>): RulesPost {
+    val unlabelled = entry.associateWith { withoutRedditLabels(it.text) }
     val labels = entry.filter { unlabelled[it] == "" }
     val post = entry.filterNot { piece -> labels.any { "[${piece.squashed}]" in it.squashed } }.mapNotNull { piece ->
         val text = unlabelled[piece] ?: piece.text.trim()
         text.takeIf { it.isNotEmpty() }?.let { it to (unlabelled[piece] != null || piece.isSentence) }
     }
+    val isComment = labels.any { COMMENT.matchesAt(it.text.trim(), 0) }
+    val long = post.indices.filter { wordCount(post[it].first) >= if (isComment) SENTENCE_WORDS else CERTAIN_WORDS }
+    val certain = if (long.isEmpty()) IntRange.EMPTY else long.first()..long.last()
     return RulesPost(
         pieces = post.map { it.first },
-        text = post.filter { it.second }.joinToString("\n\n") { it.first },
-        certain = post.map { it.first }.filter { wordCount(it) >= CERTAIN_WORDS },
+        text = post.filterIndexed { i, piece -> piece.second || i in certain }.joinToString("\n\n") { it.first },
+        certain = post.slice(certain).map { it.first },
     )
 }
 
@@ -134,14 +173,21 @@ internal fun withoutRedditLabels(text: String): String? {
  * middle is meant, and with none there is nothing to judge. An entry of one short line, such as the
  * button that sorts the comments, is passed over for the closest one.
  *
- * An article is a page of its own, and all the sentences on it are the article.
+ * An article is a page of its own, with comments at the end of it. All the sentences on the screen are what
+ * there is to go by when the rest cannot be read, and the paragraph closest to the middle says which text
+ * is meant when it can. The author is a button over the first one, with a job that can run to a few lines.
  */
 private fun linkedInPost(pieces: List<TextPiece>, middle: Int): RulesPost? {
     val onLinkedIn = pieces.filterNot { it.inPage }
     val entries = onLinkedIn.groupBy { it.row }.values.filter { it.size > 1 || it.first().words >= MIN_WORDS_TO_DETECT }
     val row = entries.flatten().rowNearest(middle) ?: onLinkedIn.rowNearest(middle) ?: return null
     val entry = onLinkedIn.filter { it.row === row }
-    if (row.isPage) return RulesPost(pieces = entry.map { it.text.trim() }, text = entry.sentences())
+    if (row.isPage) {
+        val article = entry.filterNot { it.onButton }.ifEmpty { entry }
+        val paragraph = article.filter { it.words >= PARAGRAPH_WORDS }.minByOrNull { gap(it.top, it.bottom, middle) }
+        val onScreen = article.onPage()
+        return onScreen.copy(certain = onScreen.pieces, nodes = (paragraph ?: article.maxBy { it.words }).nodes)
+    }
 
     val post = entry.filter { it.words >= MIN_WORDS_TO_DETECT }.minByOrNull { gap(it.top, it.bottom, middle) } ?: entry.maxBy { it.words }
     val text = post.text.trim()
@@ -162,10 +208,15 @@ private fun gmailPost(pieces: List<TextPiece>, middle: Int): RulesPost? {
     val drawnOver = pieces.filter { !it.inPage && it.row?.isPage == true }
     val emails = page.groupBy { piece -> drawnOver.count { it.top <= piece.top } }.values
     val email = emails.minBy { email -> gap(email.minOf { it.top }, email.maxOf { it.bottom }, middle) }
-    return RulesPost(pieces = email.map { it.text.trim() }, text = email.sentences())
+    return email.onPage()
 }
 
-private fun List<TextPiece>.sentences(): String = filter { it.isSentence }.joinToString("\n\n") { it.text.trim() }
+/** These pieces of a page as a post that can go on out of sight. */
+private fun List<TextPiece>.onPage() = RulesPost(
+    pieces = map { it.text.trim() },
+    text = filter { it.isSentence }.joinToString("\n\n") { it.text.trim() },
+    nodes = flatMap { it.nodes },
+)
 
 /** The list entry the [middle] of the screen falls in, or else the closest one to it, and a page only when there is no list. */
 private fun List<TextPiece>.rowNearest(middle: Int): ListRow? =
@@ -176,8 +227,10 @@ private fun gap(top: Int, bottom: Int, middle: Int): Int = maxOf(top - middle, m
 
 private val TextPiece.words: Int get() = squashed.split(' ').size
 
-private val TextPiece.isSentence: Boolean get() = words >= 5
+private val TextPiece.isSentence: Boolean get() = words >= SENTENCE_WORDS
 
+internal const val SENTENCE_WORDS = 5
+private const val PARAGRAPH_WORDS = 12
 private const val CERTAIN_WORDS = 20
 
 private const val REDDIT = "com.reddit.frontpage"
@@ -196,6 +249,7 @@ private val CARD = Regex(
 )
 private val TOPIC = Regex(""", Flair: [^,]*(?:, |$)""")
 private val ADVERT = Regex("""Ad from [^,]+, Promoted, (.*)""", RegexOption.DOT_MATCHES_ALL)
+private val COMMENT = Regex("""Level \d+ comment by """)
 private val LABEL = Regex(
     """Level \d+ comment by .*|Posted by u/.*|Profile Badge for .*|$COUNT votes?(?:, $COUNT [^,]+)*|""" +
         """\d+ of \d+, .*in image gallery|Show breakdown for poll option: .*""",

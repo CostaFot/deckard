@@ -7,11 +7,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
-import android.graphics.Rect
 import android.os.Build
 import android.os.SystemClock
-import android.text.Spanned
-import android.text.style.LocaleSpan
 import android.view.Display
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -26,10 +23,15 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import java.io.ByteArrayOutputStream
 import javax.inject.Inject
@@ -39,13 +41,15 @@ import kotlin.coroutines.resume
  * The app's eyes on the screen. It does two things only an `AccessibilityService` can do, each
  * registered with the on-demand bridge the rest of the app drives it through:
  *
- * 1. **Text** — copies every piece of text the window in front exposes ([ScreenTextCapturer]).
+ * 1. **Text** — copies every piece of text the window in front exposes ([ScreenTextCapturer]), and the
+ *    rest of a web page or of a long post when somebody wants that too ([WindowReader], [LongPost]).
  *    Telling the post from the buttons is left to [postByRules] in the few apps there are rules for,
  *    and to [com.costafotiadis.deckard.slop.PostPicker] in all the others.
  * 2. **Screenshots** — a JPEG of the display ([ScreenshotCapturer]) for the on-device OCR readers.
  *
- * It listens to no events and reads nothing until it is asked. What a person types is never read:
- * password and editable fields are skipped. The user must enable it under Settings → Accessibility.
+ * It reads nothing until it is asked, and the only events it ever listens to are the ones of a list it
+ * is scrolling. What a person types is never read: password and editable fields are skipped. The user
+ * must enable it under Settings → Accessibility.
  */
 @AndroidEntryPoint
 class DeckardAccessibilityService : AccessibilityService() {
@@ -75,6 +79,11 @@ class DeckardAccessibilityService : AccessibilityService() {
     }
     private var dumpRegistered = false
 
+    private val isScrolling = MutableStateFlow(false)
+
+    @Volatile
+    private var scrolling: LiveList? = null
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         if (flagProvider.isDebugEnabled && !dumpRegistered) {
@@ -100,18 +109,82 @@ class DeckardAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    /** Only comes while a post is being scrolled ([readLong]). */
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        event?.let { scrolling?.onScrolled(it) }
+    }
 
     override fun onInterrupt() = Unit
 
-    /** Copy the text out of the app window in front, or null when there isn't one to read. */
+    /**
+     * Copy the text out of the app window in front, or null when there isn't one to read. What was scrolled for
+     * the last one has to be back where it was first.
+     */
     private suspend fun captureScreenText(): ScreenText? = withContext(Dispatchers.Default) {
-        screenNodes()?.let(::screenText)
+        isScrolling.first { !it }
+        val window = readWindow() ?: return@withContext null
+        val screen = screenText(window.nodes)
+        val rest = PageReader { isEnough -> withContext(Dispatchers.Default) { window.readOnUntil(isEnough) } }
+        val long = screen.post?.list?.let { list -> PostReader { withContext(Dispatchers.Default) { readLong(window.nodeAt(list), window.nodes.bottomInSightOf(list)) } } }
+        screen.copy(rest = rest.takeIf { window.hasPage }, long = long)
+    }
+
+    /**
+     * All of the post in the middle of the [list], which is scrolled for it under a picture of the window. The
+     * text is handed over as soon as it is there, and the list goes back while Pangram has a look at it.
+     */
+    private suspend fun readLong(node: AccessibilityNodeInfo, bottom: Int): RulesPost? {
+        val display = getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
+        val list = LiveList(this, node, display.width(), display.height(), bottom, ::forgetLastRead)
+        val first = list.read() ?: return null
+        val post = LongPost(list, first, entry = redditEntry(first.pieces, display.centerY()) ?: return null)
+        val still = Still(this, node.windowId)
+        val start = SystemClock.elapsedRealtime()
+        isScrolling.value = true
+        scrolling = list
+        listenTo(AccessibilityEvent.TYPE_VIEW_SCROLLED)
+        try {
+            still.show()
+            val pieces = withTimeoutOrNull(MAX_SCROLL_MILLIS) { post.read() }
+            logDebug { "${pieces?.size} pieces of a long post in ${SystemClock.elapsedRealtime() - start} ms" }
+            if (pieces == null) return null
+            return redditPostIn(pieces)
+        } catch (gone: ListGoneException) {
+            return null
+        } finally {
+            scope.launch(Dispatchers.Default) {
+                try {
+                    withTimeoutOrNull(MAX_BACK_MILLIS) { post.goBack() }
+                    delay(FRAME_MILLIS)
+                } catch (gone: ListGoneException) {
+                    logDebug { "the list was gone" }
+                } finally {
+                    logDebug { "back after ${SystemClock.elapsedRealtime() - start} ms" }
+                    still.remove()
+                    listenTo(0)
+                    scrolling = null
+                    isScrolling.value = false
+                }
+            }
+        }
+    }
+
+    private fun listenTo(events: Int) {
+        serviceInfo = serviceInfo.apply { eventTypes = events }
+    }
+
+    private suspend fun WindowReader.readOnUntil(isEnough: () -> Boolean): WebPage {
+        val context = currentCoroutineContext()
+        val start = SystemClock.elapsedRealtime()
+        readOn { isEnough() || !context.isActive }
+        logDebug { "${nodes.nodes.size} nodes after reading on for ${SystemClock.elapsedRealtime() - start} ms" }
+        return WebPage(nodes)
     }
 
     private suspend fun dumpScreen() {
-        val nodes = screenNodes() ?: return
-        openFileOutput(DUMP_FILE, MODE_PRIVATE).use { it.write(Json.encodeToString(nodes).toByteArray()) }
+        val window = readWindow() ?: return
+        window.readOn { false }
+        openFileOutput(DUMP_FILE, MODE_PRIVATE).use { it.write(Json.encodeToString(window.nodes).toByteArray()) }
     }
 
     /**
@@ -119,20 +192,17 @@ class DeckardAccessibilityService : AccessibilityService() {
      * are measured against. A web page can take a few tries to say anything
      * ([ScreenNodes.isWaitingForPage]), so it gets [PAGE_WAIT_MILLIS] to.
      */
-    private suspend fun screenNodes(): ScreenNodes? {
+    private suspend fun readWindow(): WindowReader? {
         val start = SystemClock.elapsedRealtime()
         while (true) {
             val root = frontWindowRoot() ?: return null
             val display = getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
-            val app = root.packageName?.toString().orEmpty()
-            val nodes = mutableListOf<NodeText>()
-            copyTexts(root, depth = 0, unseen = 0, end = display.bottom, into = nodes)
-            copyLeftOut(app, root, end = display.bottom, into = nodes)
-            val screen = ScreenNodes(app, display.width(), display.height(), nodes)
+            val window = WindowReader(root, display.width(), display.height())
+            val screen = window.nodes
             val took = SystemClock.elapsedRealtime() - start
             if (!screen.isWaitingForPage() || took > PAGE_WAIT_MILLIS) {
-                logDebug { "${nodes.size} nodes of $app in $took ms" }
-                return screen
+                logDebug { "${screen.nodes.size} nodes of ${screen.app} in $took ms" }
+                return window
             }
             delay(PAGE_POLL_MILLIS)
         }
@@ -161,74 +231,6 @@ class DeckardAccessibilityService : AccessibilityService() {
         } else {
             serviceInfo = serviceInfo
         }
-    }
-
-    /**
-     * Copies [node] and what is under it, parents first. A web page exposes all of itself, however
-     * long, so the parts that are out of sight are not walked: everything past the [end] of the
-     * screen, and anything more than [MAX_UNSEEN] forks into something that cannot be seen. It can't
-     * stop at the first such box, because pages wrap text you can see in boxes with no height, and
-     * those count as out of sight. [unseen] is how many forks it is into one. A box with one child is
-     * not a fork: Bluesky puts its feed inside a run of nine, and they cost next to nothing to walk.
-     */
-    private fun copyTexts(node: AccessibilityNodeInfo, depth: Int, unseen: Int, end: Int, into: MutableList<NodeText>) {
-        if (into.size >= MAX_NODES || depth > MAX_DEPTH) return
-        val bounds = Rect().also(node::getBoundsInScreen)
-        val seen = node.isVisibleToUser
-        into += NodeText(
-            type = node.className?.toString(),
-            text = node.text?.toString(),
-            description = node.contentDescription?.toString(),
-            left = bounds.left,
-            top = bounds.top,
-            right = bounds.right,
-            bottom = bounds.bottom,
-            depth = depth,
-            readable = seen && !node.isPassword && !node.isEditable,
-            scrolls = node.isScrollable,
-            withLanguage = node.text?.partWithLanguage() ?: node.contentDescription?.partWithLanguage(),
-        )
-        if (!seen && (unseen == MAX_UNSEEN || bounds.top >= end)) return
-        val children = if (seen && node.childCount >= LONG_LIST) inSight(node, bounds, end) else (0 until node.childCount).asSequence()
-        val unseenInside = if (seen) 0 else unseen + if (node.childCount > 1) 1 else 0
-        for (child in children.mapNotNull(node::getChild)) {
-            copyTexts(child, depth + 1, unseenInside, end, into)
-        }
-    }
-
-    /** The part of this text from the first word to the last that the app names the language of ([NodeText.withLanguage]). */
-    private fun CharSequence.partWithLanguage(): String? {
-        val text = this as? Spanned ?: return null
-        val spans = text.getSpans(0, text.length, LocaleSpan::class.java).ifEmpty { return null }
-        return text.substring(spans.minOf(text::getSpanStart), spans.maxOf(text::getSpanEnd))
-    }
-
-    /** Adds the page [app] keeps out of what it exposes ([viewLeftOutBy]), unless it is there already. */
-    private fun copyLeftOut(app: String, root: AccessibilityNodeInfo, end: Int, into: MutableList<NodeText>) {
-        val view = viewLeftOutBy(app) ?: return
-        if (into.any { it.type == WEB_PAGE && it.readable }) return
-        root.findAccessibilityNodeInfosByViewId(view).filter { it.isVisibleToUser }
-            .forEach { copyTexts(it, depth = 1, unseen = 0, end, into) }
-    }
-
-    /**
-     * The children of a long [list] that are on the screen, by index. Every child asked for is a trip
-     * to the other app, and a page of comments can have thousands side by side: walking them all took
-     * eight seconds. They run down the page in order, so the first one in sight can be searched for.
-     * The [bounds] of the list only say where to look as far as the [end] of the screen: Chrome cuts
-     * them off there, and Firefox gives the whole length of the page.
-     */
-    private fun inSight(list: AccessibilityNodeInfo, bounds: Rect, end: Int): Sequence<Int> {
-        val top = bounds.top.coerceAtLeast(0)
-        val bottom = bounds.bottom.coerceAtMost(end)
-        fun unseenAt(index: Int, where: (Rect) -> Boolean): Boolean {
-            val child = list.getChild(index) ?: return false
-            return !child.isVisibleToUser && where(Rect().also(child::getBoundsInScreen))
-        }
-
-        val first = firstIndexWhere(list.childCount) { index -> !unseenAt(index) { it.bottom <= top } }
-        return ((first - LIST_MARGIN).coerceAtLeast(0) until list.childCount).asSequence()
-            .takeWhile { index -> !unseenAt(index) { it.top >= bottom } }
     }
 
     /** Capture the current display as a downscaled JPEG (null on failure). */
@@ -278,12 +280,10 @@ class DeckardAccessibilityService : AccessibilityService() {
     private companion object {
         const val MAX_SCREENSHOT_DIM = 1024
         const val JPEG_QUALITY = 85
-        const val MAX_NODES = 4_000
-        const val MAX_DEPTH = 100
-        const val MAX_UNSEEN = 3
-        const val LONG_LIST = 40
-        const val LIST_MARGIN = 3
         const val PAGE_WAIT_MILLIS = 5_000L
+        const val MAX_SCROLL_MILLIS = 12_000L
+        const val MAX_BACK_MILLIS = 20_000L
+        const val FRAME_MILLIS = 32L
         const val PAGE_POLL_MILLIS = 100L
         const val ACTION_DUMP_SCREEN = "com.costafotiadis.deckard.action.DUMP_SCREEN"
         const val DUMP_FILE = "screen.json"

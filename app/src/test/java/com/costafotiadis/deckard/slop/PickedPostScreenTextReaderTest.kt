@@ -1,13 +1,19 @@
 package com.costafotiadis.deckard.slop
 
 import com.costafotiadis.common.result.Result
+import com.costafotiadis.deckard.accessibility.NodeText
+import com.costafotiadis.deckard.accessibility.PageReader
+import com.costafotiadis.deckard.accessibility.PostReader
 import com.costafotiadis.deckard.accessibility.RulesPost
+import com.costafotiadis.deckard.accessibility.ScreenNodes
 import com.costafotiadis.deckard.accessibility.ScreenText
 import com.costafotiadis.deckard.accessibility.ScreenTextCapturer
 import com.costafotiadis.deckard.accessibility.ScreenTextItem
+import com.costafotiadis.deckard.accessibility.WebPage
 import com.costafotiadis.deckard.net.ServiceFailure
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -33,11 +39,11 @@ class PickedPostScreenTextReaderTest {
     }
 
     @Test
-    fun `has Claude clean up a post the rules found`() = runTest {
-        givenScreen(KNOWN_APP)
+    fun `leaves out what Claude says is not part of a post the rules found`() = runTest {
+        givenScreen(ANY_APP.copy(hasRules = true, post = RulesPost(listOf("Jane", "A title", "The post"), "The post")))
 
-        assertText("Cleaned up")
-        assertEquals(listOf("captured", "asked about [Jane, The post]"), order)
+        assertText("A title\n\nThe post")
+        assertEquals(listOf("captured", "asked about [Jane, A title, The post]"), order)
     }
 
     @Test
@@ -68,10 +74,10 @@ class PickedPostScreenTextReaderTest {
     fun `what the rules found stands when Claude has no key, no answer or nothing left`() = runTest {
         givenScreen(KNOWN_APP)
 
-        picker.answer = Result.Success(null)
+        picker.extras = Result.Success(setOf(0, 1))
         assertText("The post")
 
-        picker.answer = Result.Error(IOException("offline"))
+        picker.extras = Result.Error(IOException("offline"))
         assertText("The post")
 
         picker.isReady = false
@@ -81,14 +87,14 @@ class PickedPostScreenTextReaderTest {
     }
 
     @Test
-    fun `what the rules found stands when Claude drops a piece they are certain of`() = runTest {
+    fun `Claude never gets to take out a piece the rules are certain of`() = runTest {
         val post = RulesPost(listOf("A topic", "The post", "Its end"), "The post\n\nIts end", certain = listOf("The post", "Its end"))
         givenScreen(ANY_APP.copy(hasRules = true, post = post))
 
-        picker.answer = Result.Success("The post")
+        picker.extras = Result.Success(setOf(0, 2))
         assertText("The post\n\nIts end")
 
-        picker.answer = Result.Success("A topic\n\nThe post\n\nIts end")
+        picker.extras = Result.Success(setOf(2))
         assertText("A topic\n\nThe post\n\nIts end")
     }
 
@@ -98,6 +104,79 @@ class PickedPostScreenTextReaderTest {
 
         assertText("The post")
         assertEquals(listOf("captured"), order)
+    }
+
+    @Test
+    fun `an email keeps the long pieces that stand between two others that are its text`() = runTest {
+        val (first, second, third, print) = List(4) { "Paragraph $it" + " and on".repeat(20) }
+        givenScreen(ANY_APP.copy(hasRules = true, post = RulesPost(listOf("Read online", first, second, third, print), first)))
+        picker.extras = Result.Success(setOf(0, 2, 4))
+
+        assertText("$first\n\n$second\n\n$third")
+    }
+
+    @Test
+    fun `goes on into the rest of the page when the picked text is part of it`() = runTest {
+        givenScreen(ANY_APP.copy(rest = PageReader { PAGE }))
+
+        picker.picked = Result.Success(PickedText(listOf(ScreenTextItem(PARAGRAPHS[1], 0, 90, nodes = listOf(1))), isAlone = true))
+        assertText(PARAGRAPHS.joinToString("\n\n"))
+
+        picker.picked = Result.Success(PickedText(listOf(ScreenTextItem("On no page", 0, 90, nodes = listOf(9))), isAlone = true))
+        assertText("On no page")
+    }
+
+    @Test
+    fun `finds the text of a page when Claude could not name any of it`() = runTest {
+        givenScreen(ANY_APP.copy(rest = PageReader { PAGE }))
+        picker.picked = Result.Success(PickedText(emptyList(), isAlone = false))
+
+        assertText(PARAGRAPHS.joinToString("\n\n"))
+    }
+
+    @Test
+    fun `stops reading a page once the text has been picked out of several`() = runTest {
+        var isStopped = false
+        givenScreen(ANY_APP.copy(rest = PageReader { isEnough -> PAGE.also { while (!isEnough()) delay(10) }.also { isStopped = true } }))
+
+        assertText("Picked")
+        assertEquals(true, isStopped)
+    }
+
+    @Test
+    fun `scrolls through a long post and leaves out what Claude finds before its first paragraph`() = runTest {
+        val whole = RulesPost(listOf("A topic", "The post", "Read more", "Its end"), "The post\n\nIts end", certain = listOf("The post", "Its end"))
+        val post = RulesPost(listOf("A topic", "The post"), "The post", certain = listOf("The post"))
+        givenScreen(ANY_APP.copy(hasRules = true, post = post, long = PostReader { whole }))
+
+        picker.extras = Result.Success(setOf(0, 1))
+        assertText("The post\n\nIts end")
+
+        picker.extras = Result.Success(emptySet())
+        assertText("A topic\n\nThe post\n\nIts end")
+
+        mode.value = FindMode.Rules
+        assertText("The post\n\nIts end")
+    }
+
+    @Test
+    fun `Claude has no say in the end of a long post`() = runTest {
+        val whole = RulesPost(listOf("A topic", "The post", "The last line of it", "First Next"), "The post\n\nThe last line of it", certain = listOf("The post"))
+        val post = RulesPost(whole.pieces.drop(1), whole.text, whole.certain)
+        givenScreen(ANY_APP.copy(hasRules = true, post = post, long = PostReader { whole }))
+
+        picker.extras = Result.Success(setOf(1))
+        assertText("The post\n\nThe last line of it")
+
+        picker.extras = Result.Success(emptySet())
+        assertText("The post\n\nThe last line of it")
+    }
+
+    @Test
+    fun `keeps to the screen when some of a long post could be missing`() = runTest {
+        givenScreen(KNOWN_APP.copy(long = PostReader { null }))
+
+        assertText("The post")
     }
 
     @Test
@@ -127,10 +206,13 @@ class PickedPostScreenTextReaderTest {
     fun `tells a screen with no post from a picker that never answered`() = runTest {
         givenScreen(ANY_APP)
 
-        picker.answer = Result.Success(null)
+        picker.picked = Result.Success(PickedText(emptyList(), isAlone = false))
         assertUnavailable(ScreenReadFailure.NoPostFound)
 
-        picker.answer = Result.Error(IOException("offline"))
+        picker.picked = Result.Success(null)
+        assertUnavailable(ScreenReadFailure.NoPostFound)
+
+        picker.picked = Result.Error(IOException("offline"))
         assertUnavailable(ScreenReadFailure.PickerFailed(ServiceFailure.NoAnswer))
     }
 
@@ -146,21 +228,30 @@ class PickedPostScreenTextReaderTest {
 
     private inner class FakePicker : PostPicker {
         override var isReady = true
-        var answer: Result<Throwable, String?>? = null
+        var extras: Result<Throwable, Set<Int>> = Result.Success(setOf(0))
+        var picked: Result<Throwable, PickedText?> = Result.Success(PickedText(listOf(ScreenTextItem("Picked", 10, 90)), isAlone = false))
 
-        override suspend fun pick(screen: ScreenText): Result<Throwable, String?> {
+        override suspend fun pick(screen: ScreenText): Result<Throwable, PickedText?> {
             order += "asked about the screen"
-            return answer ?: Result.Success("Picked")
+            return picked
         }
 
-        override suspend fun cleanUp(pieces: List<String>): Result<Throwable, String?> {
+        override suspend fun findExtras(pieces: List<String>): Result<Throwable, Set<Int>> {
             order += "asked about $pieces"
-            return answer ?: Result.Success("Cleaned up")
+            return extras
         }
     }
 
     private companion object {
         val ANY_APP = ScreenText(listOf(ScreenTextItem("Jane", 0, 10), ScreenTextItem("The post", 10, 90)), height = 100)
         val KNOWN_APP = ANY_APP.copy(hasRules = true, post = RulesPost(pieces = listOf("Jane", "The post"), text = "The post"))
+
+        val PARAGRAPHS = List(3) { "Paragraph $it" + " and on".repeat(100) }
+        val PAGE = WebPage(ScreenNodes("com.android.chrome", 100, 100, listOf(page()) + PARAGRAPHS.mapIndexed(::paragraph)))
+
+        fun page() = NodeText("android.webkit.WebView", null, null, 0, 0, 100, 100, depth = 0, readable = true)
+
+        fun paragraph(i: Int, text: String) =
+            NodeText("android.view.View", text, null, 0, 30 * i, 100, 30 * i + 30, depth = 1, readable = true, role = "paragraph")
     }
 }
