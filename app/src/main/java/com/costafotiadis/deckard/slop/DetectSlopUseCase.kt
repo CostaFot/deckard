@@ -3,6 +3,7 @@ package com.costafotiadis.deckard.slop
 import com.costafotiadis.common.coroutine.DispatcherProvider
 import com.costafotiadis.common.result.fold
 import com.costafotiadis.deckard.mascot.UiSlopVerdict
+import com.costafotiadis.deckard.net.toServiceFailure
 import com.costafotiadis.logging.logDebug
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -23,6 +24,9 @@ class DetectSlopUseCase @Inject constructor(
     private val checkLimitStore: CheckLimitStore,
     private val dispatcherProvider: DispatcherProvider,
 ) {
+    /** Whether there is any point in reading a text at all. There is none without a key to have it judged. */
+    val isReady: Boolean get() = aiDetectorRepository.isReady
+
     /** Call it while the text is still being read, so [invoke] has less left to wait for. */
     suspend fun prepare() = aiDetectorRepository.prepare()
 
@@ -35,7 +39,10 @@ class DetectSlopUseCase @Inject constructor(
             }
             val limit = checkLimitStore.selected.value.words ?: Int.MAX_VALUE
             aiDetectorRepository.detect(firstWords(text, limit)).fold(
-                ifError = { SlopCheck.Failed },
+                ifError = {
+                    logDebug { "no verdict: $it" }
+                    SlopCheck.Failed(it.toServiceFailure())
+                },
                 ifSuccess = { SlopCheck.Judged(it.toUi(cutFrom = words.takeIf { words > limit })) },
             )
         }

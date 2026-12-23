@@ -31,6 +31,7 @@ import com.costafotiadis.common.coroutine.DispatcherProvider
 import com.costafotiadis.deckard.R
 import com.costafotiadis.deckard.di.PickedPostScreenText
 import com.costafotiadis.deckard.mascot.DeckardOverlayService.Companion.detectText
+import com.costafotiadis.deckard.net.ServiceFailure
 import com.costafotiadis.deckard.shutter.DeckardShutterView
 import com.costafotiadis.deckard.shutter.ShutterEffect
 import com.costafotiadis.deckard.shutter.ShutterEffectStore
@@ -271,7 +272,8 @@ class DeckardOverlayService :
     }
 
     /**
-     * Run [produce] to get a verdict and surface it (stays until closed).
+     * Run [produce] to get a verdict and surface it (stays until closed). Without a key to have anything
+     * judged with he says so instead, before the screen is read or a word of it is sent anywhere.
      *
      * The `finally` is what guarantees the shutter is let go of: a verdict, a setback, or a
      * cancellation part-way through all end the same way, which is the only reason a window nothing
@@ -282,7 +284,7 @@ class DeckardOverlayService :
         val token = ++runToken
         tapJob = scope.launch {
             try {
-                show(produce())
+                show(if (detectSlopUseCase.isReady) produce() else unavailable(ServiceFailure.NoKey))
             } finally {
                 withContext(NonCancellable) { closeShutter(token) }
             }
@@ -391,9 +393,11 @@ class DeckardOverlayService :
         return when (val check = detectSlopUseCase(text)) {
             is SlopCheck.Judged -> DeckardState.Verdict(check.verdict)
             SlopCheck.NotEnoughText -> DeckardState.Unavailable(NoVerdict.NotEnoughText)
-            SlopCheck.Failed -> DeckardState.Unavailable(NoVerdict.DetectorUnreachable)
+            is SlopCheck.Failed -> unavailable(check.why)
         }
     }
+
+    private fun unavailable(why: ServiceFailure) = DeckardState.Unavailable(NoVerdict.DetectorFailed(why))
 
     private fun openAnalysis(url: String) {
         runCatching {

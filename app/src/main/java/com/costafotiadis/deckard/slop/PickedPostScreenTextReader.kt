@@ -4,6 +4,8 @@ import com.costafotiadis.common.result.fold
 import com.costafotiadis.deckard.accessibility.RulesPost
 import com.costafotiadis.deckard.accessibility.ScreenText
 import com.costafotiadis.deckard.accessibility.ScreenTextCapturer
+import com.costafotiadis.deckard.net.ServiceFailure
+import com.costafotiadis.deckard.net.toServiceFailure
 import com.costafotiadis.logging.logDebug
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -37,7 +39,7 @@ class PickedPostScreenTextReader @Inject constructor(
             post != null -> found(cleanedUp(post))
             screen.hasRules && isRulesOnly -> ScreenReadResult.Unavailable(ScreenReadFailure.NoPostFound)
             postPicker.isReady -> picked(screen)
-            else -> ScreenReadResult.Unavailable(ScreenReadFailure.NoClaudeKey)
+            else -> ScreenReadResult.Unavailable(ScreenReadFailure.PickerFailed(ServiceFailure.NoKey))
         }
     }
 
@@ -48,7 +50,7 @@ class PickedPostScreenTextReader @Inject constructor(
         return picked.fold(
             ifError = {
                 logDebug { "picker failed after $took: $it" }
-                ScreenReadResult.Unavailable(ScreenReadFailure.PickerUnreachable)
+                ScreenReadResult.Unavailable(ScreenReadFailure.PickerFailed(it.toServiceFailure()))
             },
             ifSuccess = { text ->
                 logDebug { "picked ${wordCount(text.orEmpty())} words in $took" }

@@ -14,7 +14,7 @@ The UI is Jetpack Compose, but it's rendered into `WindowManager` overlay window
 `Service` (and driven by an `AccessibilityService`), **not** a normal Activity — the only Activity
 is
 a small setup screen (`MainActivity`) for granting permissions and starting/stopping the overlay,
-with a settings screen behind it.
+with a settings screen and a screen for the API keys behind it.
 
 > History: this started as a custom soft-keyboard (IME) and was pivoted to the slop detector. The
 > keyboard, its predictive-suggestion engine (dictionary + n-gram learning), and the Room DB have
@@ -75,11 +75,16 @@ after every reinstall. Every wait polls for the state it wants rather than sleep
 of seconds.
 
 To use it after install, open the app and work through `MainActivity`'s setup screen: enable the
-accessibility service (it reads the screen's text), grant draw-over-apps, then start Deckard. A
-**double tap** on the left-edge tab summons the mascot, who judges the post in the middle of the
-screen. Finding the post needs `ANTHROPIC_API_KEY` in every app he has no rules for, and judging it
-needs `AI_DETECTOR_API_KEY`, both from `local.properties` or the environment; without the first he
-says he has no Claude key.
+accessibility service (it reads the screen's text), grant draw-over-apps, add a Pangram key, then start
+Deckard. A **double tap** on the left-edge tab summons the mascot, who judges the post in the middle of
+the screen.
+
+**The keys are the user's own**, pasted in on the Keys screen (see *Keys* below). Pangram's is needed to
+start him at all. Claude's is needed in every app he has no rules for, and without it he says so. So that
+nobody has to paste while trying things out, a **debug** build brings along `AI_DETECTOR_API_KEY`
+(Pangram) and `ANTHROPIC_API_KEY` (Claude) from the environment or `local.properties`, and a key that is
+pasted in goes before those. A **release build has no keys in it**, whatever is in `local.properties`:
+whoever holds an APK can read what is built into it.
 
 The on-device LLM is only used by the OCR readers, which nothing injects today. To give them a model,
 `adb push` a `.litertlm` into `/sdcard/Android/data/<applicationId>/files/models/` (≈2.4–3.5 GB; the
@@ -149,14 +154,15 @@ it off/on by re-running the `settings put` lines. Then open the app → **Start 
 - Requires the draw-over-apps permission (checked in `onCreate`) and the accessibility service
   (for the text). Started/stopped from `MainActivity`'s setup screen.
 
-### The Activity's two screens — `ui/`
+### The Activity's three screens — `ui/`
 
-`MainActivity` is the only Activity and it hosts two destinations, not one: the **setup** checklist
-(`ui/setup/SetupScreen.kt`) and the **settings** screen behind it (`ui/settings/SettingsScreen.kt`),
-with `ui/DeckardApp.kt` holding the back stack and the display that renders the top of it. They are
-split because they are different kinds of screen — setup is a list you work down once and never
-return to, settings is a preference you come back to and change your mind about — and because the
-settings screen is meant to grow a section at a time.
+`MainActivity` is the only Activity and it hosts three destinations: the **setup** checklist
+(`ui/setup/SetupScreen.kt`), and behind it the **settings** screen (`ui/settings/SettingsScreen.kt`)
+and the one for the **keys** (`ui/keys/KeysScreen.kt`), with `ui/DeckardApp.kt` holding the back stack
+and the display that renders the top of it. They are split because they are different kinds of screen —
+setup is a list you work down once and never return to, settings is a preference you come back to and
+change your mind about, a key is something you put in and forget — and because the settings screen is
+meant to grow a section at a time.
 
 - **Navigation 3**, not `navigation-compose`. `Destination` is a sealed interface of
   `@Serializable data object`s implementing `NavKey`, and `rememberNavBackStack` saves the stack
@@ -169,15 +175,16 @@ settings screen is meant to grow a section at a time.
 - The three choices are hoisted to `MainActivity`, which injects `FindModeStore`, `CheckLimitStore`
   and `ShutterEffectStore` and passes them down, because each store is a process-wide singleton that
   is read outside the Activity too: the settings screen is one of two things looking at the same
-  value, not the place it lives.
-- The page frame both screens are written on is `ui/component/PageScaffolding.kt` (`DeckardPage`,
-  `SectionLabel`). It is a column rather than a Surface so a caller can draw over it — the settings
-  screen plays an effect full-size on top of its own page.
-- **`scripts/deckard` knows about the second screen.** A relaunch resumes the back stack where it
-  was left, so `open_setup` presses back out of settings before anything taps the setup screen, and
-  `open_settings` taps through to it before the `mode`, `limit` and `effect` verbs can reach a row.
-  The two are told apart by a line only the settings screen says (`HOW HE FINDS THE TEXT`) — the
-  door's own title is on both.
+  value, not the place it lives. The keys go through `KeysViewModel`, because checking one takes a moment
+  that a turn of the phone should not cut short.
+- The page frame the screens are written on is `ui/component/PageScaffolding.kt` (`DeckardPage`,
+  `PageHeading`, `SectionLabel`, `Detail`, `PageButton`). It is a column rather than a Surface so a
+  caller can draw over it — the settings screen plays an effect full-size on top of its own page.
+- **`scripts/deckard` knows about the screens behind the setup screen.** A relaunch resumes the back
+  stack where it was left, so `open_setup` goes back up (by the `Back to setup` control that is on both of
+  them) before anything taps the setup screen, and `open_settings` taps through before the `mode`,
+  `limit` and `effect` verbs can reach a row. The setup and the settings screen are told apart by a line
+  only one of them says (`WHAT HE NEEDS`, `HOW HE FINDS THE TEXT`) — the door's own title is on both.
 
 ### The shutter — `shutter/`
 
@@ -262,11 +269,14 @@ Every word the product says is a string resource. Nothing is a Kotlin literal, w
 deliberate exceptions: **Pangram's own text** (`headline`, `confidence`, `prediction`,
 `analyzedText`) is server-authored and rendered verbatim; the wire tokens in `SlopVerdictMapper`
 (`"AI"`/`"Mixed"`/`"Human"`) are protocol, not copy; and glyph ornament (`"01"`, `"✓"`, `"—"`, the
-`%` after the human share, the vendor name `PANGRAM`) is not language.
+`%` after the human share, the vendor names `PANGRAM`, `Pangram` and `Claude`) is not language. What a
+provider says about a request it turned down is passed on in its own words too, in quotation marks.
 
-The resources group by where they're said: `voice_*`, `setup_*`, `card_*`, `stamp_*`. The shutter
-picker's row names are `settings_shutter_*` and belong to the settings screen, not to Deckard —
-they name an effect, they are not something he says, so they never go through `DeckardVoice`.
+The resources group by where they're said: `voice_*`, `setup_*`, `settings_*`, `keys_*`, `card_*`,
+`stamp_*`. The shutter picker's row names are `settings_shutter_*` and belong to the settings screen,
+not to Deckard — they name an effect, they are not something he says, so they never go through
+`DeckardVoice`. Nor does what the Keys screen has to say about a key: somebody is there to put something
+right, so it is in plain words.
 
 - **`mascot/DeckardVoice.kt`** decides *which* line each fact gets; `strings.xml` decides *what* the
   line is. The `when`s are exhaustive over the sealed types, so an unwritten line is a compile error
@@ -291,9 +301,9 @@ they name an effect, they are not something he says, so they never go through `D
       constant — the voice's lines cannot be `const val`.
     - `app_name` is a per-build-type `resValue` ("Deckard Debug" on debug), so the setup screen's
       wordmark is its own `setup_wordmark` and must never point at `@string/app_name`.
-- The one formatted string is `voice_too_thin` (`%1$d`, `MIN_WORDS_TO_DETECT`). Note that routing
-  args through `TextResource.simple(resId, vararg)` hides them from lint's `StringFormatMatches`,
-  so a mismatch there is a runtime `IllegalFormatException`, not a build failure.
+- Routing args through `TextResource.simple(resId, vararg)` hides them from lint's
+  `StringFormatMatches`, so a mismatch in one of the formatted lines (`voice_too_thin`, the `voice_*` and
+  `keys_*` lines that name a provider) is a runtime `IllegalFormatException`, not a build failure.
 
 ### Screen reading — `slop/` + `accessibility/`
 
@@ -360,8 +370,6 @@ they name an effect, they are not something he says, so they never go through `D
   that window, and what is under it cannot be read until it is closed.
 - `DetectSlopUseCase.prepare()` runs Pangram's model check and opens the connection while Claude is
   still answering, which is worth about 0.8 s on the first check.
-- `AnthropicService` has an OkHttp client of its own. The shared one puts Pangram's key on every
-  request, in the same `x-api-key` header Claude uses.
 - **Keep the rules for an app small.** The first accessibility reader was nothing but per-app
   extractors (LinkedIn, X, a generic walk) and was retired for it (COS-249, 2026-09-14; tag
   **`a11y-reader`**, kept for COS-225): every app was a fresh reverse-engineering job, and a wrong read
@@ -372,12 +380,41 @@ they name an effect, they are not something he says, so they never go through `D
   on-device `llm/VisionModel` isolate the post, or transcribe everything. Slow, hard-require a loaded
   model, see only what is drawn, and nothing injects them. `di/VisionModelModule` binds the model.
 
+### Keys — `keys/`
+
+- **Every call names the key it goes out on** (a `@Header` parameter in `PangramService` and
+  `AnthropicService`), rather than an interceptor adding one. A check that is under way finishes on the
+  key it was submitted with, a key can be tried before it is kept, and one client can serve both
+  providers, which use the same `x-api-key` header. `NetworkModule` redacts that header in the log, and
+  there is no HTTP cache: it would write the judged texts to disk.
+- `ApiKeyStore` keeps each key in a file of its own in `noBackupFilesDir`, which Android leaves out of
+  cloud backups and of what it copies to a new phone. The key is locked with AES-GCM under a secret of the
+  Android Keystore (`KeyCipher`, `keystoreSecret`), and only its last four characters are there in the
+  clear, so that a screen can say which key it is without unlocking anything. `has()` is for the main
+  thread, `keyFor()` is not. One that no longer unlocks counts as missing.
+- `ApiKey` never prints itself, and `ApiKey.from` throws out everything but printable ASCII. That is not
+  only for the blanks of a sloppy paste: OkHttp refuses a header with anything else in it, with an
+  exception that quotes the whole value.
+- `KeyChecker` tries a key before it is kept, on the very model Deckard uses. With Pangram that is free
+  (`/models`, then `/balance`). With Claude it is a message of one token, because the free calls say
+  nothing about an empty account. A key that only lacks credit is kept, since Claude shows a key once.
+- **`ServiceFailure` (in `net/`) is why a provider was no help**, for both of them: `NoKey`,
+  `KeyRefused`, `OutOfCredit`, `NoModel`, `TurnedDown(words)` or `NoAnswer`. It goes by status and error
+  code and never by the wording of a message. Claude has no code of its own for an empty account that is
+  sure to come (its docs show a 400 like any other), so there he passes on what Claude says.
+  `ScreenReadFailure.PickerFailed` and `NoVerdict.DetectorFailed` carry it to `DeckardVoice`.
+- Without a Pangram key nothing is read and nothing is sent: `DeckardOverlayService` asks
+  `DetectSlopUseCase.isReady` first, since the last key can go while he is running.
+- **To try it without real keys**, put a small server on the machine, point the two addresses in
+  `NetworkModule` at `http://10.0.2.2:<port>/` in a copy of the repo with cleartext allowed, and have the
+  answer depend on the key. Never type a real key into anything to test it.
+
 ### Slop detection — `slop/AiDetectorRepository.kt`
 
 - The provider-agnostic boundary: callers hand it the on-screen text and get back a domain
   `slop/DomainSlopVerdict` (API → domain only, no UI knowledge). Backed by **Pangram**
-  (`net/PangramService`, base URL + `x-api-key` auth interceptor in `di/NetworkModule.kt`, key from
-  `BuildConfig.AI_DETECTOR_API_KEY`). Pangram is async: `detect()` does `POST /task` then polls
+  (`net/PangramService`, base URL in `di/NetworkModule.kt`, key from `ApiKeyStore`). Pangram is async:
+  `detect()` does `POST /task` then polls
   `GET /task/{id}` until a terminal stage, mapping success via `slop/SlopVerdictMapper`
   (`ApiPangramDetection` → `DomainSlopVerdict`). Both repo and use case are main-safe
   (`withContext(io)`).
@@ -385,15 +422,15 @@ they name an effect, they are not something he says, so they never go through `D
   is not an error — Pangram just answers with its default, an older detector (`version` 3.3.2 against
   pangram-4's 4.0) — so the app and the site (`blog/scripts/pangram.mjs`, which pins the same model)
   would judge the same passage with two different detectors and disagree. `detect()` checks
-  `GET /models` once per process before the first submission, so a key without access fails by name
+  `GET /models` once per key before the first submission, so a key without access fails by name
   rather than with an opaque HTTP error mid-detection. `SlopDetectionContractTest`'s fixtures are
   real pangram-4 payloads and assert `version` 4.0; `AiDetectorRepositoryTest` asserts the request
   carries the model at all, which is the regression nothing else would catch.
 - **A submitted check is paid for, so it is not dropped lightly.** A poll that fails in a way that may
   pass (no connection, 408, 429, 5xx) is asked again with a growing pause, up to five in a row. A
   check that ends without an answer, or is cancelled by the next double tap, stays in `unanswered`,
-  and the next check of the same text picks it up instead of submitting it again. That lasts as long
-  as the process does.
+  and the next check of the same text on the same key picks it up instead of submitting it again. That
+  lasts as long as the process does.
 - **Seeing a verdict without spending a Pangram call** (Pangram bills ~5¢ per 100 words):
   `./gradlew :app:installDebug -PmockVerdict=ai|assisted|human|mixed` stamps a canned verdict
   instead of calling out. The property lands in `BuildConfig.MOCK_VERDICT` — `off` in `defaultConfig`
@@ -401,11 +438,10 @@ they name an effect, they are not something he says, so they never go through `D
   `AiDetectorRepository.mockedDetection` returns an *API* payload, not a domain verdict, so the real
   `SlopVerdictMapper` still derives the label and the mock can't disagree with the app. `mixed` is
   the one that shows all three inks (a single-label verdict hides `SlopReportCard`'s composition bar
-  by design). Without a key in `local.properties` the real path fails at the network and Deckard says
-  he couldn't reach the oracle, which is a fine check of the bubble but never reaches the card.
+  by design). A build with a canned verdict needs no Pangram key and never asks for one.
 - `slop/DetectSlopUseCase` is the **domain → UI** seam the overlay calls (never the repository
   directly): it returns a `slop/SlopCheck` (`Judged(mascot/UiSlopVerdict)` / `NotEnoughText` /
-  `Failed`). It gates on `MIN_WORDS_TO_DETECT` (50, in `slop/WordCount.kt`) — text below the
+  `Failed(why)`). It gates on `MIN_WORDS_TO_DETECT` (50, in `slop/WordCount.kt`) — text below the
   threshold returns `NotEnoughText` without hitting Pangram (50 is Pangram's own floor, the same one
   the site's `scripts/pangram.mjs` enforces) — then maps `repository.detect(text)` → `it.toUi()`. To
   support the report card it requests a public dashboard link (`publicDashboardLink = true`) and the
@@ -477,12 +513,11 @@ Claude find the post** → **Pangram detection** → the bubble shows the verdic
 (`mascot/SlopReportCard`).
 
 Done: the API→domain→UI wiring (`AiDetectorRepository` + `DetectSlopUseCase`, base URL/auth in
-`NetworkModule`), the report-card UI, Deckard's look (see above), content isolation on the
-screenshot path, the four screenshot effects and the picker
-that chooses between them (see *The shutter* above), the settings
-screen the picker now lives on and the Navigation 3 back stack behind it (see *The Activity's two
-screens* above), and every word the app says now living in `strings.xml` behind `:textresource`
-(see *Copy* above).
+`NetworkModule`), the keys everybody brings themselves (see *Keys* above), the report-card UI, Deckard's
+look (see above), content isolation on the screenshot path, the four screenshot effects and the picker
+that chooses between them (see *The shutter* above), the settings screen the picker now lives on and the
+Navigation 3 back stack behind it (see *The Activity's three screens* above), and every word the app
+says now living in `strings.xml` behind `:textresource` (see *Copy* above).
 
 Cleared out along the way: the JSONPlaceholder/Todo demo (repository, mapper, domain/API models,
 service, the `jsonPlaceHolderRepository()` entry-point method, `NetworkModule`'s todo wiring,

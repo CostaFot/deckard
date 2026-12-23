@@ -24,8 +24,14 @@
     <string name="voice_transcription_failed">I stared at it a good while and made nothing of it.</string>
     <string name="voice_no_text_found">Not a word on this screen. Nothing to weigh.</string>
     <string name="voice_no_post_found">Plenty of words here. None of them a post.</string>
-    <string name="voice_no_claude_key">I need a Claude key to tell the post from the furniture.</string>
+    <string name="voice_no_claude_key">I need a Claude key to tell the post from the furniture. Give me one in the app.</string>
     <string name="voice_picker_unreachable">I asked which of this was the post. Nobody answered.</string>
+    <string name="voice_no_pangram_key">I need a Pangram key before I can judge a thing. Give me one in the app.</string>
+    <string name="voice_key_refused">%1$s won\'t take the key you gave me. Bring me another.</string>
+    <string name="voice_out_of_credit">Your %1$s account is empty. They don\'t work for free.</string>
+    <string name="voice_no_model">%1$s won\'t let me use the model I was made for. Look for a newer me.</string>
+    <string name="voice_turned_down">%1$s turned me away and wouldn\'t say why.</string>
+    <string name="voice_turned_down_with_words">%1$s turned me away. It said: “%2$s”</string>
 
     <!--
       The setup screen. setup_wordmark is deliberately not @string/app_name: app_name is a resValue
@@ -39,6 +45,9 @@
     <string name="setup_step_overlay_title">Drawing over apps</string>
     <string name="setup_step_overlay_detail">Lets him float above whatever you\'re reading instead of asking you to switch apps.</string>
     <string name="setup_open_settings">Open settings</string>
+    <string name="setup_step_key_title">A Pangram key</string>
+    <string name="setup_step_key_detail">Pangram judges the text, and it does that on an account of yours. Without a key there is no verdict.</string>
+    <string name="setup_step_key_action">Add a key</string>
     <string name="setup_start_deckard">Start Deckard</string>
     <string name="setup_stop_deckard">Stop Deckard</string>
     <string name="setup_section_summoning_him">SUMMONING HIM</string>
@@ -47,6 +56,8 @@
     <string name="setup_section_how_he_works">HOW HE WORKS</string>
     <string name="setup_settings_title">What you can change</string>
     <string name="setup_settings_detail">How he finds the text, how much of it he checks, and how he shows he\'s reading.</string>
+    <string name="setup_keys_title">Your keys</string>
+    <string name="setup_keys_detail">Pangram judges and Claude finds the text, both on accounts of yours.</string>
 
     <!--
       The settings screen. These were setup_shutter_* while the picker lived on the setup screen;
@@ -73,6 +84,36 @@
     <string name="settings_shutter_bloom">Edge bloom</string>
     <string name="settings_shutter_highlight">Travelling highlight</string>
     <string name="settings_shutter_stamp">Stamp</string>
+
+    <!--
+      The screen the keys go into. What came of checking one is the screen's to say, not Deckard's, and
+      it says it in plain words: somebody is there to put something right.
+    -->
+    <string name="keys_title">Your keys</string>
+    <string name="keys_detail">Deckard has no accounts of his own. He works on yours, and they charge you directly. A key is stored on this phone, encrypted, and goes to nobody but the service it is for.</string>
+    <string name="keys_pangram_section">PANGRAM</string>
+    <string name="keys_pangram_detail">Judges the text, so he can\'t do without it. About 5¢ for every 100 words.</string>
+    <string name="keys_claude_section">CLAUDE</string>
+    <string name="keys_claude_detail">Finds the post among everything else on your screen. Without it he only works in Reddit, LinkedIn and Gmail. A cent lasts for dozens of screens. It has to be an API key: a Claude subscription won\'t work.</string>
+    <string name="keys_get">Get a key</string>
+    <string name="keys_saved">Saved. It ends in %1$s.</string>
+    <string name="keys_built_in">Built in, from local.properties.</string>
+    <string name="keys_remove">Remove</string>
+    <string name="keys_remove_sure">Tap again to remove it</string>
+    <string name="keys_paste">Paste your key</string>
+    <string name="keys_paste_another">Paste another to use instead</string>
+    <string name="keys_check">Check and save</string>
+    <string name="keys_checking">Checking</string>
+    <string name="keys_works">It works, and it\'s saved.</string>
+    <string name="keys_works_dollars_left">It works, and it\'s saved. There is $%1$.2f left on the account.</string>
+    <string name="keys_wrong_provider">That is a key for %1$s. It goes in the other box.</string>
+    <string name="keys_refused">%1$s does not accept this key, so it wasn\'t saved.</string>
+    <string name="keys_out_of_credit">The key is good, but there is nothing left on the account. It\'s saved, and will work once you top up.</string>
+    <string name="keys_no_model">This key can\'t use %1$s, which is what he works with. It wasn\'t saved.</string>
+    <string name="keys_turned_down">It\'s saved, but %1$s turned it down without saying why.</string>
+    <string name="keys_turned_down_with_words">It\'s saved, but %1$s turned it down: “%2$s”</string>
+    <string name="keys_no_answer">%1$s didn\'t answer, so the key wasn\'t saved. Check your connection and try again.</string>
+    <string name="keys_not_stored">This phone would not store the key. Try again.</string>
 
     <!--
       The report card. Everything Pangram authors — the headline, the confidence, the judged passage

@@ -7,8 +7,9 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-// Resolve an API key from the environment first (CI / GitHub Actions secret), then fall back to
-// local.properties (gitignored) for local builds.
+// Resolve an API key from the environment first, then fall back to local.properties (gitignored).
+// Only debug builds bring these along, so that trying things out does not start with pasting keys into
+// the app. A release has none: whoever holds the APK can read whatever is built into it.
 val localProperties = Properties().apply {
     val file = rootProject.file("local.properties")
     if (file.exists()) file.inputStream().use { load(it) }
@@ -34,8 +35,8 @@ android {
             useSupportLibrary = true
         }
 
-        buildConfigField("String", "AI_DETECTOR_API_KEY", "\"${apiKey("AI_DETECTOR_API_KEY")}\"")
-        buildConfigField("String", "ANTHROPIC_API_KEY", "\"${apiKey("ANTHROPIC_API_KEY")}\"")
+        buildConfigField("String", "AI_DETECTOR_API_KEY", "\"\"")
+        buildConfigField("String", "ANTHROPIC_API_KEY", "\"\"")
         buildConfigField("String", "MOCK_VERDICT", "\"off\"")
     }
 
@@ -48,6 +49,8 @@ android {
         val debug by getting {
             applicationIdSuffix = ".debug"
             resValue("string", "app_name", "Deckard Debug")
+            buildConfigField("String", "AI_DETECTOR_API_KEY", "\"${apiKey("AI_DETECTOR_API_KEY")}\"")
+            buildConfigField("String", "ANTHROPIC_API_KEY", "\"${apiKey("ANTHROPIC_API_KEY")}\"")
             buildConfigField("String", "MOCK_VERDICT", "\"$mockVerdict\"")
         }
         val release by getting {

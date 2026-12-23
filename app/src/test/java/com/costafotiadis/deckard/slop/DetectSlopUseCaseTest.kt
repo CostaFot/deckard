@@ -2,6 +2,8 @@ package com.costafotiadis.deckard.slop
 
 import com.costafotiadis.common.result.Result
 import com.costafotiadis.deckard.CoroutinesTestRule
+import com.costafotiadis.deckard.net.NoApiKeyException
+import com.costafotiadis.deckard.net.ServiceFailure
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -38,12 +40,12 @@ class DetectSlopUseCaseTest {
     }
 
     @Test
-    fun `surfaces a detection failure`() = runTest {
+    fun `surfaces a detection failure, with what was wrong`() = runTest {
         coEvery { aiDetectorRepository.detect(any()) } returns Result.Error(RuntimeException("boom"))
+        assertEquals(SlopCheck.Failed(ServiceFailure.NoAnswer), useCase(text(words = MIN_WORDS_TO_DETECT)))
 
-        val result = useCase(text(words = MIN_WORDS_TO_DETECT))
-
-        assertEquals(SlopCheck.Failed, result)
+        coEvery { aiDetectorRepository.detect(any()) } returns Result.Error(NoApiKeyException())
+        assertEquals(SlopCheck.Failed(ServiceFailure.NoKey), useCase(text(words = MIN_WORDS_TO_DETECT)))
     }
 
     @Test

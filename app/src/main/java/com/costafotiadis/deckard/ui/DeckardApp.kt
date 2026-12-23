@@ -5,9 +5,13 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import com.costafotiadis.deckard.keys.AiProvider
+import com.costafotiadis.deckard.keys.KeyState
 import com.costafotiadis.deckard.shutter.ShutterEffect
 import com.costafotiadis.deckard.slop.CheckLimit
 import com.costafotiadis.deckard.slop.FindMode
+import com.costafotiadis.deckard.ui.keys.KeyAttempt
+import com.costafotiadis.deckard.ui.keys.KeysScreen
 import com.costafotiadis.deckard.ui.settings.SettingsScreen
 import com.costafotiadis.deckard.ui.setup.SetupScreen
 import kotlinx.serialization.Serializable
@@ -22,13 +26,17 @@ import kotlinx.serialization.Serializable
 @Serializable
 internal sealed interface Destination : NavKey {
 
-    /** Where a fresh launch lands: the permissions, the start button, the gestures. */
+    /** Where a fresh launch lands: what he needs, the start button, the gestures. */
     @Serializable
     data object Setup : Destination
 
     /** What you can change about him. */
     @Serializable
     data object Settings : Destination
+
+    /** The keys to the accounts he works on. */
+    @Serializable
+    data object Keys : Destination
 }
 
 /**
@@ -39,10 +47,17 @@ internal sealed interface Destination : NavKey {
  * ([com.costafotiadis.deckard.shutter.ShutterEffectStore],
  * [com.costafotiadis.deckard.slop.FindModeStore], [com.costafotiadis.deckard.slop.CheckLimitStore])
  * that is read outside the Activity too — the settings screen is one of two things looking at the same
- * value, not the place it lives.
+ * value, not the place it lives. So it is with the keys
+ * ([com.costafotiadis.deckard.keys.ApiKeyStore]).
  */
 @Composable
 internal fun DeckardApp(
+    canJudge: Boolean,
+    keys: Map<AiProvider, KeyState>,
+    keyAttempts: Map<AiProvider, KeyAttempt>,
+    onSaveKey: (AiProvider, String) -> Unit,
+    onRemoveKey: (AiProvider) -> Unit,
+    onOpenKeys: () -> Unit,
     findMode: FindMode,
     onPickFindMode: (FindMode) -> Unit,
     checkLimit: CheckLimit,
@@ -56,7 +71,14 @@ internal fun DeckardApp(
         onBack = { backStack.removeLastOrNull() },
         entryProvider = entryProvider {
             entry<Destination.Setup> {
-                SetupScreen(onOpenSettings = { backStack.add(Destination.Settings) })
+                SetupScreen(
+                    canJudge = canJudge,
+                    onOpenKeys = {
+                        onOpenKeys()
+                        backStack.add(Destination.Keys)
+                    },
+                    onOpenSettings = { backStack.add(Destination.Settings) },
+                )
             }
             entry<Destination.Settings> {
                 SettingsScreen(
@@ -66,6 +88,15 @@ internal fun DeckardApp(
                     onPickCheckLimit = onPickCheckLimit,
                     shutter = shutter,
                     onPickShutter = onPickShutter,
+                    onBack = { backStack.removeLastOrNull() },
+                )
+            }
+            entry<Destination.Keys> {
+                KeysScreen(
+                    keys = keys,
+                    attempts = keyAttempts,
+                    onSave = onSaveKey,
+                    onRemove = onRemoveKey,
                     onBack = { backStack.removeLastOrNull() },
                 )
             }

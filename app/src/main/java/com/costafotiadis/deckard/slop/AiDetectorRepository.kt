@@ -4,6 +4,12 @@ import com.costafotiadis.common.coroutine.DispatcherProvider
 import com.costafotiadis.common.result.Result
 import com.costafotiadis.common.result.attempt
 import com.costafotiadis.deckard.BuildConfig
+import com.costafotiadis.deckard.keys.AiProvider
+import com.costafotiadis.deckard.keys.ApiKey
+import com.costafotiadis.deckard.keys.ApiKeyStore
+import com.costafotiadis.deckard.net.NoApiKeyException
+import com.costafotiadis.deckard.net.NoModelException
+import com.costafotiadis.deckard.net.PASSING_CODES
 import com.costafotiadis.deckard.net.PangramService
 import com.costafotiadis.deckard.net.model.ApiPangramDetection
 import com.costafotiadis.deckard.net.model.ApiPangramTaskRequest
@@ -19,6 +25,12 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
+ * The detector to judge with, pinned rather than left to Pangram's default. The site pins the same one
+ * (`scripts/pangram.mjs`), so a passage gets the same verdict wherever it is checked.
+ */
+internal const val PANGRAM_MODEL = "pangram-4"
+
+/**
  * Boundary for AI-content ("slop") detection: callers hand it the on-screen text and get back a
  * [DomainSlopVerdict]. Maps API → domain only (no UI knowledge); the domain → UI step lives in
  * [DetectSlopUseCase].
@@ -31,21 +43,27 @@ import javax.inject.Singleton
  *
  * A task is paid for once it is submitted, so it is not let go of lightly. [poll] rides out requests
  * that fail on the way, and a [detect] that ends without an answer, given up or cancelled, leaves its
- * task in [unanswered] for the next one with the same text to pick up.
+ * task in [unanswered] for the next one with the same text to pick up. Only on the same key, though:
+ * another one can be another account, which has no business asking after it.
  */
 @Singleton
 class AiDetectorRepository @Inject constructor(
     private val pangramService: PangramService,
     private val slopVerdictMapper: SlopVerdictMapper,
     private val dispatcherProvider: DispatcherProvider,
+    private val apiKeyStore: ApiKeyStore,
 ) {
+    /** The key that is known to have [PANGRAM_MODEL]. */
     @Volatile
-    private var modelAvailable = false
+    private var keyWithModel: ApiKey? = null
     private val modelCheck = Mutex()
 
     /** The last task that was submitted, for as long as Pangram may still have an answer to it. */
     @Volatile
     private var unanswered: SubmittedTask? = null
+
+    /** Whether there can be a verdict at all, which takes a key unless this build makes its verdicts up. */
+    val isReady: Boolean get() = isMocked || apiKeyStore.has(AiProvider.Pangram)
 
     /**
      * Gets everything that does not need the text out of the way while the text is still being found:
@@ -54,16 +72,17 @@ class AiDetectorRepository @Inject constructor(
      * failure is left for [detect] to run into.
      */
     suspend fun prepare() {
-        if (BuildConfig.MOCK_VERDICT in MOCKS) return
-        withContext(dispatcherProvider.io) { attempt { modelCheck.withLock { checkModel() } } }
+        if (isMocked) return
+        withContext(dispatcherProvider.io) { attempt { modelCheck.withLock { checkModel(key()) } } }
     }
 
     suspend fun detect(text: String): Result<Throwable, DomainSlopVerdict> {
         mockedDetection(text)?.let { return Result.Success(slopVerdictMapper.map(it)) }
         return withContext(dispatcherProvider.io) {
             attempt {
-                requireModel()
-                val detection = answerTo(unanswered?.takeIf { it.text == text } ?: submit(text))
+                val key = key()
+                requireModel(key)
+                val detection = answerTo(unanswered?.takeIf { it.text == text && it.key == key } ?: submit(text, key))
                 when (detection.stage) {
                     STAGE_SUCCESS -> slopVerdictMapper.map(detection)
                     else -> error("Pangram detection ${detection.stage}: ${detection.headline}")
@@ -72,9 +91,11 @@ class AiDetectorRepository @Inject constructor(
         }
     }
 
-    private suspend fun submit(text: String): SubmittedTask {
+    private fun key(): ApiKey = apiKeyStore.keyFor(AiProvider.Pangram) ?: throw NoApiKeyException()
+
+    private suspend fun submit(text: String, key: ApiKey): SubmittedTask {
         val request = ApiPangramTaskRequest(text = text, model = PANGRAM_MODEL, publicDashboardLink = true)
-        return SubmittedTask(text, pangramService.createTask(request).taskId).also { unanswered = it }
+        return SubmittedTask(text, key, pangramService.createTask(key.value, request).taskId).also { unanswered = it }
     }
 
     /**
@@ -84,7 +105,7 @@ class AiDetectorRepository @Inject constructor(
      */
     private suspend fun answerTo(task: SubmittedTask): ApiPangramDetection {
         val detection = try {
-            poll(task.id)
+            poll(task)
         } catch (failure: HttpException) {
             if (failure.isPassing) stalled(task) else forget(task)
             throw failure
@@ -106,19 +127,19 @@ class AiDetectorRepository @Inject constructor(
      * Fails unless the key may actually run [PANGRAM_MODEL], the way the site's `scripts/pangram.mjs`
      * does. `POST /task` rejects a model the key cannot have, so this changes an opaque mid-detection
      * HTTP error into one that names the model and lists what the key does have — and it fails before
-     * any text is sent. Asked once per process: the answer only changes when the key does.
+     * any text is sent. Asked once per key: the answer only changes when the key does.
      */
-    private suspend fun requireModel() {
-        if (modelAvailable) return
-        modelCheck.withLock { if (!modelAvailable) checkModel() }
+    private suspend fun requireModel(key: ApiKey) {
+        if (keyWithModel == key) return
+        modelCheck.withLock { if (keyWithModel != key) checkModel(key) }
     }
 
-    private suspend fun checkModel() {
-        val models = pangramService.getModels().models
-        check(PANGRAM_MODEL in models) {
-            "Pangram key cannot run $PANGRAM_MODEL (it has: ${models.joinToString()})"
+    private suspend fun checkModel(key: ApiKey) {
+        val models = pangramService.getModels(key.value).models
+        if (PANGRAM_MODEL !in models) {
+            throw NoModelException("Pangram key cannot run $PANGRAM_MODEL (it has: ${models.joinToString()})")
         }
-        modelAvailable = true
+        keyWithModel = key
     }
 
     /**
@@ -176,11 +197,11 @@ class AiDetectorRepository @Inject constructor(
      * A request that fails in a way that may pass is asked again after a pause that doubles each time,
      * and only [MAX_FAILURES_IN_A_ROW] of them end the wait.
      */
-    private suspend fun poll(taskId: String): ApiPangramDetection? {
+    private suspend fun poll(task: SubmittedTask): ApiPangramDetection? {
         var failures = 0
         repeat(MAX_POLL_ATTEMPTS) {
             try {
-                val detection = pangramService.getTask(taskId)
+                val detection = pangramService.getTask(task.key.value, task.id)
                 if (detection.stage == STAGE_SUCCESS || detection.stage == STAGE_FAILED) return detection
                 failures = 0
                 delay(POLL_INTERVAL_MS)
@@ -198,32 +219,32 @@ class AiDetectorRepository @Inject constructor(
         get() = this is IOException || (this is HttpException && (code() in PASSING_CODES || code() >= 500))
 
     /** [hasStalled] is whether a wait for it has already ended without Pangram saying how it went. */
-    private class SubmittedTask(val text: String, val id: String, @Volatile var hasStalled: Boolean = false)
+    private class SubmittedTask(
+        val text: String,
+        val key: ApiKey,
+        val id: String,
+        @Volatile var hasStalled: Boolean = false,
+    )
 
-    private companion object {
-        /**
-         * The detector to judge with, pinned rather than left to Pangram's default. The site pins
-         * the same one (`scripts/pangram.mjs`), so a passage gets the same verdict wherever it is
-         * checked.
-         */
-        const val PANGRAM_MODEL = "pangram-4"
-        const val STAGE_SUCCESS = "STAGE_SUCCESS"
-        const val STAGE_FAILED = "STAGE_FAILED"
+    companion object {
+        private const val STAGE_SUCCESS = "STAGE_SUCCESS"
+        private const val STAGE_FAILED = "STAGE_FAILED"
 
         /** With the round trip on top this stays under the five requests a second Pangram allows. */
-        const val POLL_INTERVAL_MS = 100L
-        const val MAX_POLL_ATTEMPTS = 250
+        private const val POLL_INTERVAL_MS = 100L
+        private const val MAX_POLL_ATTEMPTS = 250
 
         /** With the pauses in between that is at least seven and a half seconds of nothing but failures. */
-        const val MAX_FAILURES_IN_A_ROW = 5
-        const val FIRST_RETRY_DELAY_MS = 500L
+        private const val MAX_FAILURES_IN_A_ROW = 5
+        private const val FIRST_RETRY_DELAY_MS = 500L
 
-        /** Request timeout and too many requests: the two 4xx that are about the moment. */
-        val PASSING_CODES = setOf(408, 429)
-        const val MOCK_AI = "ai"
-        const val MOCK_ASSISTED = "assisted"
-        const val MOCK_HUMAN = "human"
-        const val MOCK_MIXED = "mixed"
-        val MOCKS = setOf(MOCK_AI, MOCK_ASSISTED, MOCK_HUMAN, MOCK_MIXED)
+        private const val MOCK_AI = "ai"
+        private const val MOCK_ASSISTED = "assisted"
+        private const val MOCK_HUMAN = "human"
+        private const val MOCK_MIXED = "mixed"
+        private val MOCKS = setOf(MOCK_AI, MOCK_ASSISTED, MOCK_HUMAN, MOCK_MIXED)
+
+        /** Whether this build makes its verdicts up, in which case it needs no key and asks nobody. */
+        val isMocked: Boolean get() = BuildConfig.MOCK_VERDICT in MOCKS
     }
 }

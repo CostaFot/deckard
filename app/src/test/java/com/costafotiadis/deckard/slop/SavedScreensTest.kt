@@ -1,11 +1,16 @@
 package com.costafotiadis.deckard.slop
 
 import com.costafotiadis.common.coroutine.DispatcherProvider
+import com.costafotiadis.deckard.BuildConfig
 import com.costafotiadis.deckard.accessibility.ScreenNodes
 import com.costafotiadis.deckard.accessibility.ScreenText
 import com.costafotiadis.deckard.accessibility.ScreenTextCapturer
 import com.costafotiadis.deckard.accessibility.screenText
 import com.costafotiadis.deckard.di.NetworkModule
+import com.costafotiadis.deckard.keys.AiProvider
+import com.costafotiadis.deckard.keys.ApiKey
+import com.costafotiadis.deckard.keys.ApiKeyStore
+import com.costafotiadis.deckard.keys.KeyCipher
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -17,7 +22,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import okhttp3.logging.HttpLoggingInterceptor
+import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -56,7 +61,8 @@ class SavedScreensTest {
         val runs = System.getenv("ASK_CLAUDE")?.toIntOrNull() ?: 0
         val screens = screens()
         assumeTrue("ASK_CLAUDE is not set", runs > 0)
-        val picker = ClaudePostPicker(NetworkModule.providesAnthropicService(HttpLoggingInterceptor(), json), json, IoDispatchers)
+        val claude = NetworkModule.providesAnthropicService(OkHttpClient(), json)
+        val picker = ClaudePostPicker(claude, json, IoDispatchers, keyOfTheBuild())
         val atOnce = Semaphore(PARALLEL_CALLS)
 
         val answers = screens.flatMap { screen -> List(runs) { screen } }.map { screen ->
@@ -91,6 +97,13 @@ class SavedScreensTest {
             SavedScreen(name, label, screenText(nodes))
         }
     }
+
+    /** The key check.py hands to the build, which is where a debug build has its keys from. */
+    private fun keyOfTheBuild() = ApiKeyStore(
+        folder = File("there are none here"),
+        cipher = KeyCipher { error("nothing to unlock") },
+        builtIn = mapOf(AiProvider.Claude to checkNotNull(ApiKey.from(BuildConfig.ANTHROPIC_API_KEY))),
+    )
 
     private fun String.preview() = "${wordCount(this)} words, ${squashed().take(60)} … ${squashed().takeLast(40)}"
 

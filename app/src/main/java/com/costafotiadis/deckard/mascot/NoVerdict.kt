@@ -1,17 +1,18 @@
 package com.costafotiadis.deckard.mascot
 
+import com.costafotiadis.deckard.net.ServiceFailure
 import com.costafotiadis.deckard.slop.ScreenReadFailure
 
 /**
  * Why Deckard has no verdict to give: he couldn't read the screen, there wasn't enough on it to be
- * worth judging, or the detector didn't answer.
+ * worth judging, or the detector was no help.
  *
  * A fact, not a sentence — what he says about each of these is [DeckardVoice]'s business.
  */
 sealed interface NoVerdict {
     data class CouldNotRead(val failure: ScreenReadFailure) : NoVerdict
     data object NotEnoughText : NoVerdict
-    data object DetectorUnreachable : NoVerdict
+    data class DetectorFailed(val why: ServiceFailure) : NoVerdict
 }
 
 /**

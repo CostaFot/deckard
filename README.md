@@ -11,16 +11,21 @@ Android 11+. Not on Play, so you build it yourself.
 
 ## What you need
 
-Two API keys, in `local.properties` or exported as environment variables of the same name:
+Two API keys of your own, pasted into the app. He works on your accounts and they bill you directly:
 
-- `ANTHROPIC_API_KEY`. Claude Haiku finds the text among everything else on the screen. Reddit,
-  LinkedIn and Gmail work without it.
-- `AI_DETECTOR_API_KEY`. Pangram judges it.
+- A [Pangram key](https://www.pangram.com/apikey). Pangram judges the text, and he will not start
+  without it.
+- A [Claude key](https://platform.claude.com/keys/api-keys). Claude Haiku finds the text among
+  everything else on the screen. Reddit, LinkedIn and Gmail work without it. It has to be an API key,
+  a Claude subscription does not count.
+
+A key is checked before it is saved. They are kept encrypted on the phone and out of its backups, and
+each goes only to the service it is for.
 
 Two permissions, both granted from the setup screen: draw over other apps, and the accessibility
-service that does the reading. He will not start without them.
+service that does the reading. He will not start without those either.
 
-<!-- shot: MainActivity with both permissions granted, emulator on API 37, cropped below the summoning section -->
+<!-- shot: MainActivity with both permissions granted and a Pangram key in, emulator on API 37, cropped below the summoning section -->
 <img src="assets/screenshots/setup.png" width="340" alt="what he needs before he will get out of bed">
 
 ## Install
@@ -33,7 +38,7 @@ Open the app, work through the setup screen, then hit Start Deckard. A thin tab 
 edge and stays there.
 
 Pangram bills about 5¢ per 100 words, so for poking around there is a flag that stamps a canned
-verdict instead of calling out:
+verdict instead of calling out. It needs no Pangram key either:
 
 ```bash
 ./gradlew :app:installDebug -PmockVerdict=mixed   # or ai, assisted, human

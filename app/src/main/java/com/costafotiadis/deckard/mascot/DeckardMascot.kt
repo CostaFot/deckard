@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.costafotiadis.deckard.R
+import com.costafotiadis.deckard.net.ServiceFailure
 import com.costafotiadis.deckard.slop.ScreenReadFailure
 import com.costafotiadis.design.theme.AppTheme
 import com.costafotiadis.textresource.asString
@@ -196,8 +197,8 @@ private fun PulsingDots() {
 
 /**
  * Everything Deckard says when he has no report — the two reads he can be part-way through, and
- * the seven ways he can come back with nothing. One preview per line, because a voice you can't
- * read side by side is a voice that drifts.
+ * the ways he can come back with nothing. One preview per line, because a voice you can't read side
+ * by side is a voice that drifts.
  */
 @Preview(name = "Thinking")
 @Composable
@@ -214,8 +215,26 @@ private fun DeckardThinkingPreview() {
 @Preview(name = "Nothing to report")
 @Composable
 private fun DeckardSetbackPreview() {
-    val setbacks = ScreenReadFailure.entries.map { NoVerdict.CouldNotRead(it) } +
-        listOf(NoVerdict.NotEnoughText, NoVerdict.DetectorUnreachable)
+    val letDown = listOf(
+        ServiceFailure.NoKey,
+        ServiceFailure.KeyRefused,
+        ServiceFailure.OutOfCredit,
+        ServiceFailure.NoModel,
+        ServiceFailure.TurnedDown(words = null),
+        ServiceFailure.TurnedDown(words = "Your credit balance is too low to access the API."),
+        ServiceFailure.NoAnswer,
+    )
+    val couldNotRead = listOf(
+        ScreenReadFailure.NoAccessibilityService,
+        ScreenReadFailure.ModelNotReady,
+        ScreenReadFailure.ScreenshotFailed,
+        ScreenReadFailure.TranscriptionFailed,
+        ScreenReadFailure.NoTextFound,
+        ScreenReadFailure.NoPostFound,
+    ) + letDown.map { ScreenReadFailure.PickerFailed(it) }
+    val setbacks = couldNotRead.map { NoVerdict.CouldNotRead(it) } +
+        NoVerdict.NotEnoughText +
+        letDown.map { NoVerdict.DetectorFailed(it) }
     AppTheme {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
             setbacks.forEach { DeckardBubble(text = DeckardVoice.setback(it).asString()) }

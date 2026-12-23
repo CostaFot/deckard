@@ -3,9 +3,11 @@ package com.costafotiadis.deckard.slop
 import com.costafotiadis.common.coroutine.DispatcherProvider
 import com.costafotiadis.common.result.Result
 import com.costafotiadis.common.result.attempt
-import com.costafotiadis.deckard.BuildConfig
 import com.costafotiadis.deckard.accessibility.ScreenText
+import com.costafotiadis.deckard.keys.AiProvider
+import com.costafotiadis.deckard.keys.ApiKeyStore
 import com.costafotiadis.deckard.net.AnthropicService
+import com.costafotiadis.deckard.net.NoApiKeyException
 import com.costafotiadis.deckard.net.model.ApiClaudeOutputConfig
 import com.costafotiadis.deckard.net.model.ApiClaudeOutputFormat
 import com.costafotiadis.deckard.net.model.ApiClaudePieces
@@ -19,6 +21,8 @@ import kotlinx.serialization.json.JsonObject
 import javax.inject.Inject
 import javax.inject.Singleton
 
+internal const val CLAUDE_MODEL = "claude-haiku-5-5"
+
 /**
  * [PostPicker] that asks Claude Haiku ([PostPickerPrompt]). It needs no knowledge of the app in front.
  * Thinking is off and the answer is a few numbers, because somebody is standing there waiting for it:
@@ -30,9 +34,10 @@ class ClaudePostPicker @Inject constructor(
     private val anthropicService: AnthropicService,
     private val json: Json,
     private val dispatcherProvider: DispatcherProvider,
+    private val apiKeyStore: ApiKeyStore,
 ) : PostPicker {
 
-    override val isReady: Boolean get() = BuildConfig.ANTHROPIC_API_KEY.isNotBlank()
+    override val isReady: Boolean get() = apiKeyStore.has(AiProvider.Claude)
 
     override suspend fun pick(screen: ScreenText): Result<Throwable, String?> = withContext(dispatcherProvider.io) {
         attempt {
@@ -50,9 +55,11 @@ class ClaudePostPicker @Inject constructor(
     }
 
     private suspend fun ask(system: String, pieces: List<String>, schema: JsonObject): String {
+        val key = apiKeyStore.keyFor(AiProvider.Claude) ?: throw NoApiKeyException()
         val message = anthropicService.createMessage(
+            key.value,
             ApiClaudeRequest(
-                model = MODEL,
+                model = CLAUDE_MODEL,
                 maxTokens = MAX_TOKENS,
                 system = system,
                 messages = listOf(ApiClaudeTurn(role = "user", content = PostPickerPrompt.question(pieces))),
@@ -68,7 +75,6 @@ class ClaudePostPicker @Inject constructor(
     }
 
     private companion object {
-        const val MODEL = "claude-haiku-5-5"
         const val MAX_TOKENS = 600
         const val END_TURN = "end_turn"
     }

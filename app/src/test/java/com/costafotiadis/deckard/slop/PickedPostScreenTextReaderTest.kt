@@ -5,6 +5,7 @@ import com.costafotiadis.deckard.accessibility.RulesPost
 import com.costafotiadis.deckard.accessibility.ScreenText
 import com.costafotiadis.deckard.accessibility.ScreenTextCapturer
 import com.costafotiadis.deckard.accessibility.ScreenTextItem
+import com.costafotiadis.deckard.net.ServiceFailure
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -109,7 +110,7 @@ class PickedPostScreenTextReaderTest {
         givenScreen(ANY_APP)
         picker.isReady = false
 
-        assertUnavailable(ScreenReadFailure.NoClaudeKey)
+        assertUnavailable(ScreenReadFailure.PickerFailed(ServiceFailure.NoKey))
     }
 
     @Test
@@ -130,7 +131,7 @@ class PickedPostScreenTextReaderTest {
         assertUnavailable(ScreenReadFailure.NoPostFound)
 
         picker.answer = Result.Error(IOException("offline"))
-        assertUnavailable(ScreenReadFailure.PickerUnreachable)
+        assertUnavailable(ScreenReadFailure.PickerFailed(ServiceFailure.NoAnswer))
     }
 
     private fun givenScreen(screen: ScreenText?) = capturer.setHandler {

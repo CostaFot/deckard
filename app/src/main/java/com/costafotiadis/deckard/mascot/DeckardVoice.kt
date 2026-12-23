@@ -1,6 +1,8 @@
 package com.costafotiadis.deckard.mascot
 
 import com.costafotiadis.deckard.R
+import com.costafotiadis.deckard.keys.AiProvider
+import com.costafotiadis.deckard.net.ServiceFailure
 import com.costafotiadis.deckard.slop.MIN_WORDS_TO_DETECT
 import com.costafotiadis.deckard.slop.ScreenReadFailure
 import com.costafotiadis.deckard.slop.SlopLabel
@@ -42,7 +44,7 @@ object DeckardVoice {
     fun setback(reason: NoVerdict): TextResource = when (reason) {
         is NoVerdict.CouldNotRead -> couldNotRead(reason.failure)
         NoVerdict.NotEnoughText -> TextResource.simple(R.string.voice_too_thin, MIN_WORDS_TO_DETECT)
-        NoVerdict.DetectorUnreachable -> TextResource.simple(R.string.voice_detector_unreachable)
+        is NoVerdict.DetectorFailed -> letDown(by = AiProvider.Pangram, reason.why)
     }
 
     /**
@@ -69,11 +71,37 @@ object DeckardVoice {
         ScreenReadFailure.TranscriptionFailed ->
             TextResource.simple(R.string.voice_transcription_failed)
 
-        ScreenReadFailure.NoClaudeKey -> TextResource.simple(R.string.voice_no_claude_key)
-        ScreenReadFailure.PickerUnreachable ->
-            TextResource.simple(R.string.voice_picker_unreachable)
-
+        is ScreenReadFailure.PickerFailed -> letDown(by = AiProvider.Claude, failure.why)
         ScreenReadFailure.NoTextFound -> TextResource.simple(R.string.voice_no_text_found)
         ScreenReadFailure.NoPostFound -> TextResource.simple(R.string.voice_no_post_found)
+    }
+
+    /**
+     * What he says when one of the two he relies on is no help. Without a key, or without an answer, it is
+     * about what he needed them for. The rest is between them and whoever pays for the account, so he names
+     * them and passes on what they said.
+     */
+    private fun letDown(by: AiProvider, why: ServiceFailure): TextResource = when (why) {
+        ServiceFailure.NoKey -> TextResource.simple(
+            when (by) {
+                AiProvider.Pangram -> R.string.voice_no_pangram_key
+                AiProvider.Claude -> R.string.voice_no_claude_key
+            },
+        )
+
+        ServiceFailure.NoAnswer -> TextResource.simple(
+            when (by) {
+                AiProvider.Pangram -> R.string.voice_detector_unreachable
+                AiProvider.Claude -> R.string.voice_picker_unreachable
+            },
+        )
+
+        ServiceFailure.KeyRefused -> TextResource.simple(R.string.voice_key_refused, by.label)
+        ServiceFailure.OutOfCredit -> TextResource.simple(R.string.voice_out_of_credit, by.label)
+        ServiceFailure.NoModel -> TextResource.simple(R.string.voice_no_model, by.label)
+        is ServiceFailure.TurnedDown -> when (why.words) {
+            null -> TextResource.simple(R.string.voice_turned_down, by.label)
+            else -> TextResource.simple(R.string.voice_turned_down_with_words, by.label, why.words)
+        }
     }
 }
