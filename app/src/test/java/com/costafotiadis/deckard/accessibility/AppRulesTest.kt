@@ -42,6 +42,8 @@ class AppRulesTest {
             "Profile Badge for the Achievement Top 1% Commenter",
             "-2 votes",
             "8434 votes, 112 comments, 4 Heartwarming awards, 569 shares",
+            "1 of 20, Image, in image gallery",
+            "Show breakdown for poll option: Yes, but not today. Vote count: 1.5k",
         ).forEach { assertEquals(it, "", withoutRedditLabels(it)) }
     }
 
@@ -50,6 +52,7 @@ class AppRulesTest {
         listOf(
             "From what I remember, he posted it, then left.",
             "3 votes is all it got, which says a lot",
+            "1 of 20 people I asked had an image in the gallery",
             "Technical question",
         ).forEach { assertNull(it, withoutRedditLabels(it)) }
     }
@@ -72,6 +75,22 @@ class AppRulesTest {
 
         assertEquals(listOf("Edited", "The first half of what he said", "and the other half of it too"), post?.pieces)
         assertEquals("The first half of what he said\n\nand the other half of it too", post?.text)
+    }
+
+    @Test
+    fun `Reddit gives a comment without what its author has next to their name`() {
+        val post = find(
+            REDDIT,
+            list(),
+            row(300, 1500),
+            words("Level 1 comment by jane, Moderator, [Moderator | Modern History | The Americas], 6 years ago, 1 vote, Pinned", 300, 400),
+            words("Moderator | Modern History  | The Americas", 400, 450),
+            words("What she wrote about [Modern History], all of it", 450, 1400),
+            words("1 vote", 1400, 1500),
+        )
+
+        assertEquals(listOf("What she wrote about [Modern History], all of it"), post?.pieces)
+        assertEquals("What she wrote about [Modern History], all of it", post?.text)
     }
 
     @Test

@@ -323,8 +323,8 @@ they name an effect, they are not something he says, so they never go through `D
        writes the text back, so nothing can be reworded on the way to Pangram, which would bias it
        toward "AI". **The app, not Claude, chooses** the text covering the middle of the screen, from
        where the pieces sit, because with thinking off Haiku cannot judge positions.
-- **`screenshots/picker/check.py` scores all of this** on 168 saved screens, by running the app's own
-  code on them (`SavedScreensTest`) and asking Claude three times about each: 165 came out right every
+- **`screenshots/picker/check.py` scores all of this** on 192 saved screens, by running the app's own
+  code on them (`SavedScreensTest`) and asking Claude three times about each: 186 came out right every
   time on 2026-12-23, half of the answers in under 0.8 s, for under ten cents. **Run it after touching a
   prompt, a rule or `ScreenText.kt`.** A prompt tried through Claude Code instead looks fine when it is
   not. The screens are other people's posts, so they are gitignored and only in Costa's main checkout;

@@ -32,7 +32,8 @@ internal fun viewLeftOutBy(app: String): String? = if (app == GMAIL) "$GMAIL:id/
  * ([withoutRedditLabels]). A long one that is scrolled to its middle has them all off the screen, and
  * is known by how much it says. Any other entry without a label is passed over for the nearest post:
  * "2 more replies", or the title of a strip of communities to join. In a post or a comment, what has
- * no label and is short is a topic, "Locked" or "Edited".
+ * no label and is short is a topic, "Locked" or "Edited". What somebody has next to their name can be
+ * as long as a sentence, and is told from what they wrote by the label, which has it in brackets.
  */
 private fun redditPost(pieces: List<TextPiece>, middle: Int): RulesPost? {
     val onReddit = pieces.filterNot { it.inPage }
@@ -41,7 +42,9 @@ private fun redditPost(pieces: List<TextPiece>, middle: Int): RulesPost? {
         entry.any { unlabelled[it] != null } || entry.sumOf { it.words } >= MIN_WORDS_TO_DETECT
     }
     val row = entries.flatten().rowNearest(middle) ?: return null
-    val post = onReddit.filter { it.row === row }.mapNotNull { piece ->
+    val entry = onReddit.filter { it.row === row }
+    val labels = entry.filter { unlabelled[it] == "" }
+    val post = entry.filterNot { piece -> labels.any { "[${piece.squashed}]" in it.squashed } }.mapNotNull { piece ->
         val text = unlabelled[piece] ?: piece.text.trim()
         text.takeIf { it.isNotEmpty() }?.let { it to (unlabelled[piece] != null || piece.isSentence) }
     }
@@ -110,6 +113,7 @@ private val CARD = Regex(
 private val TOPIC = Regex(""", Flair: [^,]*(?:, |$)""")
 private val ADVERT = Regex("""Ad from [^,]+, Promoted, (.*)""", RegexOption.DOT_MATCHES_ALL)
 private val LABEL = Regex(
-    """Level \d+ comment by .*|Posted by u/.*|Profile Badge for .*|$COUNT votes?(?:, $COUNT [^,]+)*""",
+    """Level \d+ comment by .*|Posted by u/.*|Profile Badge for .*|$COUNT votes?(?:, $COUNT [^,]+)*|""" +
+        """\d+ of \d+, .*in image gallery|Show breakdown for poll option: .*""",
     RegexOption.DOT_MATCHES_ALL,
 )
