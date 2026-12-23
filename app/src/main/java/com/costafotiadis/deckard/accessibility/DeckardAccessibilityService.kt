@@ -186,7 +186,7 @@ class DeckardAccessibilityService : AccessibilityService() {
             scrolls = node.isScrollable,
         )
         if (!seen && (unseen == MAX_UNSEEN || bounds.top >= end)) return
-        val children = if (seen && node.childCount >= LONG_LIST) inSight(node, bounds) else (0 until node.childCount).asSequence()
+        val children = if (seen && node.childCount >= LONG_LIST) inSight(node, bounds, end) else (0 until node.childCount).asSequence()
         val unseenInside = if (seen) 0 else unseen + if (node.childCount > 1) 1 else 0
         for (child in children.mapNotNull(node::getChild)) {
             copyTexts(child, depth + 1, unseenInside, end, into)
@@ -205,16 +205,20 @@ class DeckardAccessibilityService : AccessibilityService() {
      * The children of a long [list] that are on the screen, by index. Every child asked for is a trip
      * to the other app, and a page of comments can have thousands side by side: walking them all took
      * eight seconds. They run down the page in order, so the first one in sight can be searched for.
+     * The [bounds] of the list only say where to look as far as the [end] of the screen: Chrome cuts
+     * them off there, and Firefox gives the whole length of the page.
      */
-    private fun inSight(list: AccessibilityNodeInfo, bounds: Rect): Sequence<Int> {
+    private fun inSight(list: AccessibilityNodeInfo, bounds: Rect, end: Int): Sequence<Int> {
+        val top = bounds.top.coerceAtLeast(0)
+        val bottom = bounds.bottom.coerceAtMost(end)
         fun unseenAt(index: Int, where: (Rect) -> Boolean): Boolean {
             val child = list.getChild(index) ?: return false
             return !child.isVisibleToUser && where(Rect().also(child::getBoundsInScreen))
         }
 
-        val first = firstIndexWhere(list.childCount) { index -> !unseenAt(index) { it.bottom <= bounds.top } }
+        val first = firstIndexWhere(list.childCount) { index -> !unseenAt(index) { it.bottom <= top } }
         return ((first - LIST_MARGIN).coerceAtLeast(0) until list.childCount).asSequence()
-            .takeWhile { index -> !unseenAt(index) { it.top >= bounds.bottom } }
+            .takeWhile { index -> !unseenAt(index) { it.top >= bottom } }
     }
 
     /** Capture the current display as a downscaled JPEG (null on failure). */
