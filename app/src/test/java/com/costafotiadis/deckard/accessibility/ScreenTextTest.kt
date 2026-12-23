@@ -1,51 +1,122 @@
 package com.costafotiadis.deckard.accessibility
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ScreenTextTest {
 
     @Test
     fun `keeps the whole post a node describes over the short one it draws`() {
-        val screen = screenText(
-            listOf(node("The first few words…\u00A0more", "The first few words and all of the rest of them", 100, 200)),
-            HEIGHT,
+        val texts = read(node("The first few words…\u00A0more", "The first few words and all of the rest of them"))
+
+        assertEquals(listOf("The first few words and all of the rest of them"), texts)
+    }
+
+    @Test
+    fun `keeps a message as it is drawn when the description only adds who sent it and when`() {
+        val texts = read(
+            node("I will ring you at ten past, because at four the matinee ends", "Priya said  I will ring you at ten past, because at four the matinee ends 3:35\u202FPM ."),
+            node("5", "5 comments"),
         )
 
-        assertEquals(listOf("The first few words and all of the rest of them"), screen.items.map { it.text })
+        assertEquals(listOf("I will ring you at ten past, because at four the matinee ends", "5 comments"), texts)
     }
 
     @Test
     fun `leaves out what cannot be seen, what is being typed and what says nothing`() {
-        val screen = screenText(
-            listOf(
-                node("scrolled away above", null, -300, -10),
-                node("scrolled away below", null, HEIGHT, HEIGHT + 50),
-                node("hidden", null, 100, 200, readable = false),
-                node("  ", "", 100, 200),
-                node("no height", null, 100, 100),
-                node("seen", null, 100, 200),
-            ),
-            HEIGHT,
+        val texts = read(
+            node("scrolled away above", top = -300, bottom = -10),
+            node("scrolled away below", top = HEIGHT, bottom = HEIGHT + 50),
+            node("off to the side", left = WIDTH, right = WIDTH + 500),
+            node("hidden", readable = false),
+            node("  ", ""),
+            node("no height", top = 100, bottom = 100),
+            node("seen"),
         )
 
-        assertEquals(listOf("seen"), screen.items.map { it.text })
+        assertEquals(listOf("seen"), texts)
     }
 
     @Test
-    fun `reads top to bottom, says a thing once and clips it to the screen`() {
-        val screen = screenText(
-            listOf(node("second", null, 500, HEIGHT + 400), node("first", null, -50, 90), node(null, "second", 510, 600)),
-            HEIGHT,
+    fun `leaves out what pictures say`() {
+        val texts = read(
+            node(null, "A dog on a beach", type = "android.widget.ImageView"),
+            node("logo", type = "android.widget.Image"),
+            node("The words", type = "android.widget.Button"),
         )
 
-        assertEquals(listOf(ScreenTextItem("first", 0, 90), ScreenTextItem("second", 500, HEIGHT)), screen.items)
+        assertEquals(listOf("The words"), texts)
     }
 
-    private fun node(text: String?, description: String?, top: Int, bottom: Int, readable: Boolean = true) =
-        NodeText(text, description, top, bottom, readable)
+    @Test
+    fun `keeps the order of the app and clips a piece to the screen`() {
+        val screen = screenText(screen(node("menu", top = 500, bottom = HEIGHT + 400), node("article", top = -50, bottom = 90)))
 
-    private companion object {
-        const val HEIGHT = 2400
+        assertEquals(listOf(ScreenTextItem("menu", 500, HEIGHT), ScreenTextItem("article", 0, 90)), screen.items)
     }
+
+    @Test
+    fun `a card that reads itself out whole is dropped for the pieces in it`() {
+        val texts = read(
+            node(null, "Jane, 2 days ago, The post, 5 likes"),
+            node("Jane", depth = 1),
+            node("The post, 5 likes", depth = 1),
+        )
+
+        assertEquals(listOf("Jane", "The post, 5 likes"), texts)
+    }
+
+    @Test
+    fun `a node that says a good deal more than its pieces is kept for the ones it repeats`() {
+        val texts = read(
+            node(null, "A long post that is only drawn as far as its first line"),
+            node("A long post", depth = 1),
+            node("Like", depth = 1),
+        )
+
+        assertEquals(listOf("A long post that is only drawn as far as its first line", "Like"), texts)
+    }
+
+    @Test
+    fun `puts the paragraph a web page breaks at its links back together`() {
+        val texts = read(
+            node(null, type = WEB_PAGE),
+            node("He joined ", top = 100, bottom = 200, depth = 1),
+            node("the laboratory", top = 150, bottom = 200, depth = 1),
+            node(", where he stayed. ", top = 150, bottom = 250, depth = 1),
+            node("He left in 1948.", top = 260, bottom = 360, depth = 1),
+            node("A new paragraph", top = 700, bottom = 760, depth = 1),
+        )
+
+        assertEquals(listOf("He joined the laboratory, where he stayed. He left in 1948.", "A new paragraph"), texts)
+    }
+
+    @Test
+    fun `leaves links in a row and the text of other apps in pieces`() {
+        assertEquals(
+            listOf("Home", "About"),
+            read(node(null, type = WEB_PAGE), node("Home", right = 200, depth = 1), node("About", left = 210, depth = 1)),
+        )
+        assertEquals(listOf("One", "Two"), read(node("One "), node("Two")))
+    }
+
+    @Test
+    fun `waits for a page only while most of the screen is one empty box`() {
+        assertTrue(screen(node(null, bottom = HEIGHT), node(null, bottom = HEIGHT, depth = 1, type = WEB_PAGE)).isWaitingForPage())
+        assertFalse(screen(node(null, bottom = HEIGHT, type = WEB_PAGE), node("Words", depth = 1)).isWaitingForPage())
+        assertFalse(screen(node(null, bottom = 300, type = WEB_PAGE)).isWaitingForPage())
+        assertFalse(screen(node(null, bottom = HEIGHT, type = "android.view.View")).isWaitingForPage())
+    }
+
+    @Test
+    fun `finds where a sorted list starts to match`() {
+        assertEquals(700, firstIndexWhere(1_000) { it >= 700 })
+        assertEquals(0, firstIndexWhere(1_000) { true })
+        assertEquals(1_000, firstIndexWhere(1_000) { false })
+        assertEquals(0, firstIndexWhere(0) { true })
+    }
+
+    private fun read(vararg nodes: NodeText) = screenText(screen(*nodes)).items.map { it.text }
 }

@@ -5,7 +5,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 
-/** What Claude is asked for: the numbers of the pieces of text that belong to a post. */
+/** What Claude makes of a single post: the numbers of the [pieces] that are its text. */
 @Serializable
 data class ApiClaudePieces(val pieces: List<Int>) {
 

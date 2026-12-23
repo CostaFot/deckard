@@ -1,9 +1,13 @@
 package com.costafotiadis.deckard.slop
 
 import com.costafotiadis.common.result.Result
+import com.costafotiadis.deckard.accessibility.RulesPost
 import com.costafotiadis.deckard.accessibility.ScreenText
 import com.costafotiadis.deckard.accessibility.ScreenTextCapturer
 import com.costafotiadis.deckard.accessibility.ScreenTextItem
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -13,17 +17,66 @@ class PickedPostScreenTextReaderTest {
 
     private val capturer = ScreenTextCapturer()
     private val picker = FakePicker()
-    private val reader = PickedPostScreenTextReader(capturer, picker)
+    private val mode = MutableStateFlow(FindMode.RulesAndClaude)
+    private val reader = PickedPostScreenTextReader(capturer, picker, mockk<FindModeStore> { every { selected } returns mode })
     private val order = mutableListOf<String>()
 
     @Test
     fun `hands back the picked post, with the screen released before Claude is asked`() = runTest {
-        givenScreen(SCREEN)
+        givenScreen(ANY_APP)
 
         val result = reader.read { order += "released" }
 
-        assertEquals(ScreenReadResult.Text("The post"), result)
-        assertEquals(listOf("captured", "released", "asked"), order)
+        assertEquals(ScreenReadResult.Text("Picked"), result)
+        assertEquals(listOf("captured", "released", "asked about the screen"), order)
+    }
+
+    @Test
+    fun `has Claude clean up a post the rules found`() = runTest {
+        givenScreen(KNOWN_APP)
+
+        assertText("Cleaned up")
+        assertEquals(listOf("captured", "asked about [Jane, The post]"), order)
+    }
+
+    @Test
+    fun `keeps to the rules when that is the choice, but only where there are any`() = runTest {
+        mode.value = FindMode.Rules
+
+        givenScreen(KNOWN_APP)
+        assertText("The post")
+        assertEquals(listOf("captured"), order)
+
+        givenScreen(ANY_APP)
+        assertText("Picked")
+    }
+
+    @Test
+    fun `never shows Claude an app with rules when the choice is to keep to them`() = runTest {
+        givenScreen(ANY_APP.copy(hasRules = true))
+
+        mode.value = FindMode.Rules
+        assertUnavailable(ScreenReadFailure.NoPostFound)
+        assertEquals(listOf("captured"), order)
+
+        mode.value = FindMode.RulesAndClaude
+        assertText("Picked")
+    }
+
+    @Test
+    fun `what the rules found stands when Claude has no key, no answer or nothing left`() = runTest {
+        givenScreen(KNOWN_APP)
+
+        picker.answer = Result.Success(null)
+        assertText("The post")
+
+        picker.answer = Result.Error(IOException("offline"))
+        assertText("The post")
+
+        picker.isReady = false
+        order.clear()
+        assertText("The post")
+        assertEquals(listOf("captured"), order)
     }
 
     @Test
@@ -32,12 +85,11 @@ class PickedPostScreenTextReaderTest {
     }
 
     @Test
-    fun `names the missing key without reading the screen`() = runTest {
-        givenScreen(SCREEN)
+    fun `names the missing key when only Claude could read the screen`() = runTest {
+        givenScreen(ANY_APP)
         picker.isReady = false
 
         assertUnavailable(ScreenReadFailure.NoClaudeKey)
-        assertEquals(emptyList<String>(), order)
     }
 
     @Test
@@ -47,12 +99,12 @@ class PickedPostScreenTextReaderTest {
 
         givenScreen(ScreenText(emptyList(), 100))
         assertUnavailable(ScreenReadFailure.NoTextFound)
-        assertEquals(false, "asked" in order)
+        assertEquals(listOf("captured", "captured"), order)
     }
 
     @Test
     fun `tells a screen with no post from a picker that never answered`() = runTest {
-        givenScreen(SCREEN)
+        givenScreen(ANY_APP)
 
         picker.answer = Result.Success(null)
         assertUnavailable(ScreenReadFailure.NoPostFound)
@@ -66,20 +118,28 @@ class PickedPostScreenTextReaderTest {
         screen
     }
 
+    private suspend fun assertText(text: String) = assertEquals(ScreenReadResult.Text(text), reader.read {})
+
     private suspend fun assertUnavailable(reason: ScreenReadFailure) =
         assertEquals(ScreenReadResult.Unavailable(reason), reader.read {})
 
     private inner class FakePicker : PostPicker {
         override var isReady = true
-        var answer: Result<Throwable, String?> = Result.Success("The post")
+        var answer: Result<Throwable, String?>? = null
 
         override suspend fun pick(screen: ScreenText): Result<Throwable, String?> {
-            order += "asked"
-            return answer
+            order += "asked about the screen"
+            return answer ?: Result.Success("Picked")
+        }
+
+        override suspend fun cleanUp(pieces: List<String>): Result<Throwable, String?> {
+            order += "asked about $pieces"
+            return answer ?: Result.Success("Cleaned up")
         }
     }
 
     private companion object {
-        val SCREEN = ScreenText(listOf(ScreenTextItem("The post", 0, 90)), height = 100)
+        val ANY_APP = ScreenText(listOf(ScreenTextItem("Jane", 0, 10), ScreenTextItem("The post", 10, 90)), height = 100)
+        val KNOWN_APP = ANY_APP.copy(hasRules = true, post = RulesPost(pieces = listOf("Jane", "The post"), text = "The post"))
     }
 }

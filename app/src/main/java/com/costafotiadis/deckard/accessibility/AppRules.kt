@@ -1,0 +1,115 @@
+package com.costafotiadis.deckard.accessibility
+
+import com.costafotiadis.deckard.slop.MIN_WORDS_TO_DETECT
+
+/** Whether there are rules for [app] ([postByRules]). */
+internal fun hasRules(app: String): Boolean = app in setOf(REDDIT, LINKEDIN, GMAIL)
+
+/**
+ * Finds the post in the [middle] of the screen from what is known about [app], for the few big apps
+ * worth knowing it about. Null means there are no rules for this app, or that its screen does not
+ * look the way they expect, and either way it is read like the screen of any other app.
+ *
+ * Keep them this small. The first reader was nothing but rules, a set for each app, and was given up
+ * because every change to an app broke it. Here a rule that stops matching only leaves the screen to
+ * Claude, unless somebody chose to do without ([com.costafotiadis.deckard.slop.FindMode.Rules]).
+ */
+internal fun postByRules(app: String, pieces: List<TextPiece>, middle: Int): RulesPost? = when (app) {
+    REDDIT -> redditPost(pieces, middle)
+    LINKEDIN -> linkedInPost(pieces, middle)
+    GMAIL -> gmailPost(pieces, middle)
+    else -> null
+}
+
+/**
+ * The view, by its id, that [app] leaves out of what it exposes and hands over when asked for it by
+ * name. Gmail does that with the body of an email until somebody scrolls it.
+ */
+internal fun viewLeftOutBy(app: String): String? = if (app == GMAIL) "$GMAIL:id/conversation_webview" else null
+
+/**
+ * On Reddit every post, comment and advert is an entry of a list, with at least one label in it
+ * ([withoutRedditLabels]). A long one that is scrolled to its middle has them all off the screen, and
+ * is known by how much it says. Any other entry without a label is passed over for the nearest post:
+ * "2 more replies", or the title of a strip of communities to join. In a post or a comment, what has
+ * no label and is short is a topic, "Locked" or "Edited".
+ */
+private fun redditPost(pieces: List<TextPiece>, middle: Int): RulesPost? {
+    val onReddit = pieces.filterNot { it.inPage }
+    val unlabelled = onReddit.associateWith { withoutRedditLabels(it.text) }
+    val entries = onReddit.groupBy { it.row }.values.filter { entry ->
+        entry.any { unlabelled[it] != null } || entry.sumOf { it.words } >= MIN_WORDS_TO_DETECT
+    }
+    val row = entries.flatten().rowNearest(middle) ?: return null
+    val post = onReddit.filter { it.row === row }.mapNotNull { piece ->
+        val text = unlabelled[piece] ?: piece.text.trim()
+        text.takeIf { it.isNotEmpty() }?.let { it to (unlabelled[piece] != null || piece.isSentence) }
+    }
+    return RulesPost(pieces = post.map { it.first }, text = post.filter { it.second }.joinToString("\n\n") { it.first })
+}
+
+/**
+ * What a text on Reddit says once the labels are off it: the title and the post for a card, nothing
+ * for a label that stands alone, and null when it has none. Reddit runs a card in the feed together
+ * into one line, "From travel, Posted 3 hours ago, Lost in Rome, Flair: Story, We landed at noon,
+ * 12 upvotes, 4 comments", so there the words of the post are not to be had any other way.
+ */
+internal fun withoutRedditLabels(text: String): String? {
+    val said = text.trim()
+    CARD.matchEntire(said)?.let { card ->
+        val post = card.groupValues[1]
+        val topic = TOPIC.find(post) ?: return post.trim()
+        val body = post.substring(topic.range.last + 1).trim()
+        return listOf(post.substring(0, topic.range.first).trim(), body).filter { it.isNotEmpty() }.joinToString("\n\n")
+    }
+    ADVERT.matchEntire(said)?.let { return it.groupValues[1].trim() }
+    return if (LABEL.matches(said)) "" else null
+}
+
+/** On LinkedIn every post is an entry of a list, and the longest thing in it is what its author wrote. */
+private fun linkedInPost(pieces: List<TextPiece>, middle: Int): RulesPost? {
+    val row = pieces.filterNot { it.inPage }.rowNearest(middle) ?: return null
+    val post = pieces.filter { it.row === row }
+    return RulesPost(pieces = post.map { it.text.trim() }, text = post.maxBy { it.words }.text.trim())
+}
+
+/**
+ * An email open in Gmail is a web page inside the app, and all of that page is the email. In a list
+ * of emails each one is an entry. The short pieces are buttons and the names of links.
+ */
+private fun gmailPost(pieces: List<TextPiece>, middle: Int): RulesPost? {
+    val email = pieces.filter { it.inPage }.ifEmpty {
+        val row = pieces.rowNearest(middle) ?: return null
+        pieces.filter { it.row === row }
+    }
+    return RulesPost(
+        pieces = email.map { it.text.trim() },
+        text = email.filter { it.isSentence }.joinToString("\n\n") { it.text.trim() },
+    )
+}
+
+/** The list entry the [middle] of the screen falls in, or else the closest one to it. */
+private fun List<TextPiece>.rowNearest(middle: Int): ListRow? =
+    mapNotNull { it.row }.distinct().asReversed().minByOrNull { maxOf(it.top - middle, middle - it.bottom, 0) }
+
+private val TextPiece.words: Int get() = squashed.split(' ').size
+
+private val TextPiece.isSentence: Boolean get() = words >= 5
+
+private const val REDDIT = "com.reddit.frontpage"
+private const val LINKEDIN = "com.linkedin.android"
+private const val GMAIL = "com.google.android.gm"
+
+private const val COUNT = """-?[\d.,]+[kKmM]?"""
+private val CARD = Regex(
+    """From [^,]+, (?:[^,]+, )*?(?:Posted [^,]+|Promoted post), (?:Link domain: [^,]+, )?(.*?)""" +
+        """(?:, (?:Video|Image|Image gallery|Gallery|Poll|GIF))?""" +
+        """, $COUNT upvotes?, $COUNT comments?(?:, Reposted $COUNT times?)?""",
+    RegexOption.DOT_MATCHES_ALL,
+)
+private val TOPIC = Regex(""", Flair: [^,]*(?:, |$)""")
+private val ADVERT = Regex("""Ad from [^,]+, Promoted, (.*)""", RegexOption.DOT_MATCHES_ALL)
+private val LABEL = Regex(
+    """Level \d+ comment by .*|Posted by u/.*|Profile Badge for .*|$COUNT votes?(?:, $COUNT [^,]+)*""",
+    RegexOption.DOT_MATCHES_ALL,
+)

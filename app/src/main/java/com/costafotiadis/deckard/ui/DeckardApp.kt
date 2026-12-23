@@ -6,6 +6,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import com.costafotiadis.deckard.shutter.ShutterEffect
+import com.costafotiadis.deckard.slop.FindMode
 import com.costafotiadis.deckard.ui.settings.SettingsScreen
 import com.costafotiadis.deckard.ui.setup.SetupScreen
 import kotlinx.serialization.Serializable
@@ -33,12 +34,15 @@ internal sealed interface Destination : NavKey {
  * The Activity's whole content: a back stack of [Destination]s and the display that renders the top
  * of it.
  *
- * The shutter choice is hoisted this far up because it is owned by a process-wide
- * [com.costafotiadis.deckard.shutter.ShutterEffectStore] that the overlay service reads too — the
- * settings screen is one of two things looking at the same value, not the place it lives.
+ * The choices are hoisted this far up because each is owned by a process-wide store
+ * ([com.costafotiadis.deckard.shutter.ShutterEffectStore],
+ * [com.costafotiadis.deckard.slop.FindModeStore]) that is read outside the Activity too — the settings
+ * screen is one of two things looking at the same value, not the place it lives.
  */
 @Composable
 internal fun DeckardApp(
+    findMode: FindMode,
+    onPickFindMode: (FindMode) -> Unit,
     shutter: ShutterEffect,
     onPickShutter: (ShutterEffect) -> Unit,
 ) {
@@ -52,6 +56,8 @@ internal fun DeckardApp(
             }
             entry<Destination.Settings> {
                 SettingsScreen(
+                    findMode = findMode,
+                    onPickFindMode = onPickFindMode,
                     shutter = shutter,
                     onPickShutter = onPickShutter,
                     onBack = { backStack.removeLastOrNull() },

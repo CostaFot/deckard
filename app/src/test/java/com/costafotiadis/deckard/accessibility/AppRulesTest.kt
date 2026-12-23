@@ -1,0 +1,229 @@
+package com.costafotiadis.deckard.accessibility
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class AppRulesTest {
+
+    @Test
+    fun `takes the labels off a card in the Reddit feed`() {
+        assertEquals(
+            "Lost in Rome\n\nWe landed at noon, tired, and\nnever went back",
+            withoutRedditLabels(
+                "From travel, Posted 3 hours ago, Lost in Rome, Flair: Story, We landed at noon, tired, and\nnever went back, " +
+                    "1.2k upvotes, 4 comments, Reposted 0 times",
+            ),
+        )
+        assertEquals(
+            "A weekly thread",
+            withoutRedditLabels(
+                "From AutoModerator, App, This account is automated, Posted 2 days ago, A weekly thread, 1 upvote, 1 comment, Reposted 1 time",
+            ),
+        )
+        assertEquals("We built it", withoutRedditLabels("From jane, Posted 3 days ago, We built it, Flair: Discussion, 6 upvotes, 3 comments"))
+        assertEquals(
+            "The court has decided",
+            withoutRedditLabels("From ann, Posted 1 day ago, Link domain: bbc.com, The court has decided, Image gallery, 0 upvotes, 0 comments"),
+        )
+    }
+
+    @Test
+    fun `takes the labels off an advert on Reddit`() {
+        assertEquals("Buy this, now", withoutRedditLabels("From shop, Promoted post, Buy this, now, Video, 0 upvotes, 0 comments"))
+        assertEquals("Buy this, now", withoutRedditLabels("Ad from shop, Promoted, Buy this, now"))
+    }
+
+    @Test
+    fun `a label by itself leaves nothing`() {
+        listOf(
+            "Level 2 comment by jane, [Author], 17 hours ago, 25 votes, 1 award",
+            "Posted by u/jane, Posted in r/travel, 18 hours ago, 0 votes, 33 comments, 1 share",
+            "Profile Badge for the Achievement Top 1% Commenter",
+            "-2 votes",
+            "8434 votes, 112 comments, 4 Heartwarming awards, 569 shares",
+        ).forEach { assertEquals(it, "", withoutRedditLabels(it)) }
+    }
+
+    @Test
+    fun `text without labels is not mistaken for a card`() {
+        listOf(
+            "From what I remember, he posted it, then left.",
+            "3 votes is all it got, which says a lot",
+            "Technical question",
+        ).forEach { assertNull(it, withoutRedditLabels(it)) }
+    }
+
+    @Test
+    fun `Reddit gives the comment in the middle without its labels`() {
+        val post = find(
+            REDDIT,
+            list(),
+            row(300, 900),
+            words("Level 1 comment by jane, 2 hours ago, 3 votes", 300, 400),
+            words("Somebody else said something quite different here", 400, 800),
+            row(920, 1500),
+            words("Level 2 comment by john, 1 hour ago, 5 votes", 920, 1000),
+            words("Edited", 1000, 1050),
+            words("The first half of what he said", 1050, 1200),
+            words("and the other half of it too", 1210, 1400),
+            words("5 votes", 1400, 1500),
+        )
+
+        assertEquals(listOf("Edited", "The first half of what he said", "and the other half of it too"), post?.pieces)
+        assertEquals("The first half of what he said\n\nand the other half of it too", post?.text)
+    }
+
+    @Test
+    fun `Reddit gives an open post whole when it scrolls by itself, on a page of a pager`() {
+        val post = find(
+            REDDIT,
+            node(null, bottom = HEIGHT, scrolls = true, type = PAGER),
+            node(null, bottom = HEIGHT, depth = 1),
+            node(null, top = 280, bottom = HEIGHT, depth = 2, scrolls = true),
+            node(null, top = 280, bottom = 1700, depth = 3, scrolls = true),
+            node("Posted by u/jane, 5 days ago, 69 votes, 84 comments", top = 280, bottom = 400, depth = 4),
+            node("How much does it matter?", top = 420, bottom = 500, depth = 4),
+            node("The first paragraph of what she wrote", top = 520, bottom = 1100, depth = 4),
+            node("and the second paragraph of what she wrote", top = 1120, bottom = 1700, depth = 4),
+            node("Level 1 comment by john, 4 days ago, 1 vote", top = 1720, bottom = 1800, depth = 3),
+        )
+
+        assertEquals(
+            "How much does it matter?\n\nThe first paragraph of what she wrote\n\nand the second paragraph of what she wrote",
+            post?.text,
+        )
+    }
+
+    @Test
+    fun `Reddit gives a long comment when its author is off the screen, and not the next one`() {
+        val post = find(
+            REDDIT,
+            list(),
+            row(280, 1900),
+            words(LONG, 280, 1900),
+            row(1920, 2300),
+            words("Level 1 comment by john, 1 hour ago, 5 votes", 1920, 2000),
+            words("Somebody else said something quite different here", 2000, 2300),
+        )
+
+        assertEquals(LONG, post?.text)
+    }
+
+    @Test
+    fun `Reddit gives a long post that fills the screen, also when it scrolls by itself`() {
+        val post = find(
+            REDDIT,
+            list(),
+            node(null, top = 280, bottom = HEIGHT, depth = 1, scrolls = true),
+            words(LONG, 280, 1300),
+            words("and one more paragraph of it", 1320, HEIGHT),
+        )
+
+        assertEquals("$LONG\n\nand one more paragraph of it", post?.text)
+    }
+
+    @Test
+    fun `Reddit passes over a strip between posts for the closest one`() {
+        val post = find(
+            REDDIT,
+            list(),
+            row(300, 1100),
+            words("From jane, Posted 1 day ago, The post above, 3 upvotes, 1 comment", 300, 1100),
+            row(1110, 1180),
+            words("Recommended for you", 1110, 1180),
+            node(null, top = 1180, bottom = 1700, depth = 1, scrolls = true),
+            node(LONG, top = 1180, bottom = 1700, left = 40, right = 700, depth = 2),
+            node(LONG, top = 1180, bottom = 1700, left = 720, right = WIDTH, depth = 2),
+            row(1720, 2300),
+            words("From john, Posted 1 day ago, The post below, 3 upvotes, 1 comment", 1720, 2300),
+        )
+
+        assertEquals(RulesPost(listOf("The post above"), "The post above"), post)
+    }
+
+    @Test
+    fun `LinkedIn gives the longest text of the post in the middle, even when a picture is what is there`() {
+        val post = find(
+            LINKEDIN,
+            list(),
+            row(300, 1800),
+            words("Jane Smith", 300, 400),
+            words("What Jane wrote, all of it, from start to end", 400, 600),
+            words("Comment", 1700, 1800),
+            row(1820, 2300),
+            words("A longer text by somebody else entirely, a good way further down the screen", 1820, 2300),
+        )
+
+        assertEquals(listOf("Jane Smith", "What Jane wrote, all of it, from start to end", "Comment"), post?.pieces)
+        assertEquals("What Jane wrote, all of it, from start to end", post?.text)
+    }
+
+    @Test
+    fun `what a strip across a post says is not the post`() {
+        val written = "What Jane wrote, all of it, from start to end"
+        val post = find(
+            LINKEDIN,
+            list(),
+            row(300, 2300),
+            words(written, 300, 600),
+            node(null, top = 700, bottom = 2000, depth = 3, scrolls = true),
+            node(LONG, top = 700, bottom = 2000, left = 40, right = 700, depth = 4),
+            node("Slide two", top = 700, bottom = 2000, left = 720, right = WIDTH, depth = 4),
+        )
+
+        assertEquals(RulesPost(listOf(written), written), post)
+    }
+
+    @Test
+    fun `Gmail gives the page an email is, without its buttons`() {
+        val post = find(
+            GMAIL,
+            words("Dana Whitfield", 200, 300),
+            node(null, top = 300, bottom = 2300, depth = 1, type = WEB_PAGE),
+            words("Thanks again for coming in on Tuesday.", 400, 600),
+            words("Read more", 700, 760),
+            words("The next step is a chat with two people.", 900, 1100),
+        )
+
+        assertEquals("Thanks again for coming in on Tuesday.\n\nThe next step is a chat with two people.", post?.text)
+    }
+
+    @Test
+    fun `Gmail gives one email out of a list of them`() {
+        val post = find(
+            GMAIL,
+            list(),
+            row(900, 1150),
+            words("Dana, Your notes from Tuesday, Thanks again for coming in", 900, 1150),
+            row(1160, 1400),
+            words("Mum, christmas, what time do you land on the 24th", 1160, 1400),
+        )
+
+        assertEquals("Mum, christmas, what time do you land on the 24th", post?.text)
+    }
+
+    @Test
+    fun `there is no post without rules for the app or when its screen looks different`() {
+        val feed = arrayOf(list(), row(300, 2300), words("Somebody wrote this and it is long enough", 300, 2300))
+
+        assertNull(find("com.example", *feed))
+        assertNull(find(REDDIT, *feed))
+        assertNull(find(LINKEDIN, words("Somebody wrote this and it is long enough", 300, 2300)))
+    }
+
+    private fun find(app: String, vararg nodes: NodeText) = screenText(screen(*nodes, app = app)).post
+
+    private fun list() = node(null, top = 280, bottom = HEIGHT, scrolls = true)
+
+    private fun row(top: Int, bottom: Int) = node(null, top = top, bottom = bottom, depth = 1)
+
+    private fun words(text: String, top: Int, bottom: Int) = node(text, top = top, bottom = bottom, depth = 2)
+
+    private companion object {
+        const val REDDIT = "com.reddit.frontpage"
+        const val LINKEDIN = "com.linkedin.android"
+        const val GMAIL = "com.google.android.gm"
+        val LONG = List(60) { "word$it" }.joinToString(" ")
+    }
+}

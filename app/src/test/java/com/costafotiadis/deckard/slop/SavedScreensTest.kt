@@ -1,0 +1,140 @@
+package com.costafotiadis.deckard.slop
+
+import com.costafotiadis.common.coroutine.DispatcherProvider
+import com.costafotiadis.deckard.accessibility.ScreenNodes
+import com.costafotiadis.deckard.accessibility.ScreenText
+import com.costafotiadis.deckard.accessibility.ScreenTextCapturer
+import com.costafotiadis.deckard.accessibility.screenText
+import com.costafotiadis.deckard.di.NetworkModule
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import okhttp3.logging.HttpLoggingInterceptor
+import org.junit.Assert.assertEquals
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.io.File
+import kotlin.time.Duration
+import kotlin.time.measureTimedValue
+
+/**
+ * Runs the reader over real screens, saved with `scripts/deckard read` and labelled by hand with the
+ * text that is in the middle of each.
+ *
+ * They are other people's posts, so they are kept out of git and this is skipped wherever they are
+ * missing. The rules are checked on every run, since that costs nothing. Claude is only asked when
+ * `ASK_CLAUDE` says how many times to ask about each screen.
+ */
+class SavedScreensTest {
+
+    private val folder = File(System.getenv("SAVED_SCREENS") ?: "../screenshots/picker")
+    private val json = Json { ignoreUnknownKeys = true }
+
+    @Test
+    fun `the rules find the post on the screens of every app they know`() = runBlocking {
+        val screens = screens()
+        assertEquals(screens.filter { it.label.hasRules }.map { it.name }, screens.filter { it.text.post != null }.map { it.name })
+
+        val wrong = screens.filter { it.label.hasRules }.mapNotNull { screen ->
+            val found = read(screen, FindMode.Rules, mockk())
+            if (screen.label.fits(found)) null else "${screen.name}: ${found.preview()}"
+        }
+
+        assertEquals(emptyList<String>(), wrong)
+    }
+
+    @Test
+    fun `Claude gets at least nine screens in ten right of every kind`() = runBlocking {
+        val runs = System.getenv("ASK_CLAUDE")?.toIntOrNull() ?: 0
+        val screens = screens()
+        assumeTrue("ASK_CLAUDE is not set", runs > 0)
+        val picker = ClaudePostPicker(NetworkModule.providesAnthropicService(HttpLoggingInterceptor(), json), json, IoDispatchers)
+        val atOnce = Semaphore(PARALLEL_CALLS)
+
+        val answers = screens.flatMap { screen -> List(runs) { screen } }.map { screen ->
+            async(Dispatchers.IO) {
+                atOnce.withPermit { measureTimedValue { read(screen, FindMode.RulesAndClaude, picker) } }.let { Triple(screen, it.value, it.duration) }
+            }
+        }.awaitAll()
+
+        val wrong = answers.filterNot { (screen, found) -> screen.label.fits(found) }
+        wrong.groupBy { it.first.name }.forEach { (name, misses) -> println("$name ${misses.size}/$runs wrong: ${misses.first().second.preview()}") }
+        val alwaysRight = screens.groupBy { it.label.kind }.mapValues { (_, ofKind) -> ofKind.count { screen -> wrong.none { it.first == screen } } to ofKind.size }
+        alwaysRight.forEach { (kind, score) -> println("$kind: ${score.first} of ${score.second} right every time") }
+        val times = answers.map { it.third }.sorted()
+        println("half of the answers took under ${times.at(0.5)}, nine in ten under ${times.at(0.9)}")
+        assertEquals(emptyMap<String, Pair<Int, Int>>(), alwaysRight.filterValues { (right, all) -> right * 10 < all * 9 })
+    }
+
+    private suspend fun read(screen: SavedScreen, mode: FindMode, picker: PostPicker): String {
+        val capturer = ScreenTextCapturer().apply { setHandler { screen.text } }
+        val store = mockk<FindModeStore> { every { selected } returns MutableStateFlow(mode) }
+        return when (val result = PickedPostScreenTextReader(capturer, picker, store).read {}) {
+            is ScreenReadResult.Text -> result.value
+            is ScreenReadResult.Unavailable -> ""
+        }
+    }
+
+    private fun screens(): List<SavedScreen> {
+        val labels = File(folder, "labels.json")
+        assumeTrue("no saved screens in $folder", labels.exists())
+        return json.decodeFromString<Map<String, Label>>(labels.readText()).map { (name, label) ->
+            val nodes = json.decodeFromString<ScreenNodes>(File(folder, "screens/$name.json").readText())
+            SavedScreen(name, label, screenText(nodes))
+        }
+    }
+
+    private fun String.preview() = "${wordCount(this)} words, ${squashed().take(60)} … ${squashed().takeLast(40)}"
+
+    private fun List<Duration>.at(share: Double) = this[(size * share).toInt().coerceAtMost(lastIndex)]
+
+    private class SavedScreen(val name: String, val label: Label, val text: ScreenText)
+
+    /**
+     * What the text of a screen has to be like, and whether the rules for its app should find it.
+     * [tooShort] is a screen with nothing on it that is long enough to judge, and [mayBeTooShort] one
+     * where that is an acceptable answer.
+     */
+    @Serializable
+    private data class Label(
+        val kind: String,
+        val hasRules: Boolean = false,
+        val tooShort: Boolean = false,
+        val mayBeTooShort: Boolean = false,
+        val starts: List<String> = emptyList(),
+        val ends: List<String> = emptyList(),
+        val has: List<String> = emptyList(),
+        val hasNot: List<String> = emptyList(),
+    ) {
+        fun fits(found: String): Boolean {
+            val isShort = wordCount(found) < MIN_WORDS_TO_DETECT
+            if (tooShort || (mayBeTooShort && isShort)) return isShort
+            val text = found.squashed()
+            return (starts.isEmpty() || starts.any { text.startsWith(it.squashed()) }) &&
+                (ends.isEmpty() || ends.any { text.endsWith(it.squashed()) }) &&
+                has.all { it.squashed() in text } && hasNot.none { it.squashed() in text }
+        }
+    }
+
+    private object IoDispatchers : DispatcherProvider {
+        override val io = Dispatchers.IO
+        override val ui = Dispatchers.IO
+        override val default = Dispatchers.IO
+        override val unconfined = Dispatchers.IO
+    }
+
+    private companion object {
+        const val PARALLEL_CALLS = 5
+
+        fun String.squashed(): String = replace('\u2019', '\'').replace('\u2018', '\'').split(Regex("[\\s\\u00A0]+"))
+            .filter { it.isNotEmpty() }.joinToString(" ").trimStart('"', '\u201C', ' ')
+    }
+}

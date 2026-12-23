@@ -32,45 +32,62 @@ class ClaudePostPickerTest {
     @Test
     fun `asks the fast model for a short answer with thinking off`() = runTest {
         val request = slot<ApiClaudeRequest>()
-        coEvery { service.createMessage(capture(request)) } returns answer(PIECES)
+        coEvery { service.createMessage(capture(request)) } returns answer(ONE_POST)
 
-        picker.pick(screen)
+        picker.cleanUp(listOf("Jane", "The post"))
 
+        assertEquals(PostPickerPrompt.ONE_POST, request.captured.system)
         assertEquals(
-            """{"model":"claude-haiku-5-5","max_tokens":200,"system":"S","messages":[{"role":"user","content":"Q"}],""" +
+            """{"model":"claude-haiku-5-5","max_tokens":600,"system":"S",""" +
+                """"messages":[{"role":"user","content":"1 | 1 words | Jane\n2 | 2 words | The post"}],""" +
                 """"thinking":{"type":"disabled"},"output_config":{"effort":"low","format":{"type":"json_schema","schema":{"type":"object",""" +
                 """"properties":{"pieces":{"type":"array","items":{"type":"integer"}}},"required":["pieces"],""" +
                 """"additionalProperties":false}}}}""",
-            Json.encodeToString(
-                ApiClaudeRequest.serializer(),
-                request.captured.copy(
-                    system = "S",
-                    messages = request.captured.messages.map { it.copy(content = "Q") },
-                ),
-            ),
+            Json.encodeToString(ApiClaudeRequest.serializer(), request.captured.copy(system = "S")),
         )
+    }
+
+    @Test
+    fun `asks what kind of screen it is only when it is given a whole one`() = runTest {
+        val request = slot<ApiClaudeRequest>()
+        coEvery { service.createMessage(capture(request)) } returns answer(WHOLE_SCREEN)
+
+        picker.pick(screen)
+
+        assertEquals(PostPickerPrompt.WHOLE_SCREEN, request.captured.system)
+        assertEquals("""["screen","pieces","labelled"]""", request.captured.outputConfig.format.schema["required"].toString())
     }
 
     @Test
     fun `returns the text of the piece it names, whatever else the answer carries`() = runTest {
         coEvery { service.createMessage(any()) } returns
-            ApiClaudeMessage(listOf(ApiClaudeBlock("thinking"), ApiClaudeBlock("text", PIECES)), "end_turn")
+            ApiClaudeMessage(listOf(ApiClaudeBlock("thinking"), ApiClaudeBlock("text", WHOLE_SCREEN)), "end_turn")
 
-        assertEquals("The post", (picker.pick(screen) as Result.Success).value)
+        assertEquals("The post", picker.pick(screen).value())
+    }
+
+    @Test
+    fun `cleans up a post to the pieces it names, in the order they were in`() = runTest {
+        coEvery { service.createMessage(any()) } returns answer("""{"pieces":[4,2,2,9,0]}""")
+
+        assertEquals("The post\n\nand the rest", picker.cleanUp(listOf("Jane", "The post", "Edited", "and the rest")).value())
     }
 
     @Test
     fun `an answer that stopped early is an error, not a post`() = runTest {
-        coEvery { service.createMessage(any()) } returns answer(PIECES).copy(stopReason = "refusal")
+        coEvery { service.createMessage(any()) } returns answer(WHOLE_SCREEN).copy(stopReason = "refusal")
 
         assertTrue(picker.pick(screen) is Result.Error)
+        assertTrue(picker.cleanUp(listOf("The post")) is Result.Error)
     }
 
     @Test
     fun `no pieces is a screen with no post, not an error`() = runTest {
-        coEvery { service.createMessage(any()) } returns answer("""{"pieces":[]}""")
+        coEvery { service.createMessage(any()) } returns answer("""{"screen":"nothing","pieces":[],"labelled":[]}""")
+        assertNull(picker.pick(screen).value())
 
-        assertNull((picker.pick(screen) as Result.Success).value)
+        coEvery { service.createMessage(any()) } returns answer("""{"pieces":[]}""")
+        assertNull(picker.cleanUp(listOf("Like")).value())
     }
 
     @Test
@@ -82,7 +99,10 @@ class ClaudePostPickerTest {
 
     private fun answer(text: String) = ApiClaudeMessage(listOf(ApiClaudeBlock("text", text)), "end_turn")
 
+    private fun Result<Throwable, String?>.value() = (this as Result.Success).value
+
     private companion object {
-        const val PIECES = """{"pieces":[2]}"""
+        const val WHOLE_SCREEN = """{"screen":"many texts","pieces":[2],"labelled":[]}"""
+        const val ONE_POST = """{"pieces":[2]}"""
     }
 }

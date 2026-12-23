@@ -2,6 +2,13 @@ package com.costafotiadis.deckard.slop
 
 import com.costafotiadis.deckard.accessibility.ScreenText
 import com.costafotiadis.deckard.accessibility.ScreenTextItem
+import com.costafotiadis.deckard.net.model.ApiClaudeLabelled
+import com.costafotiadis.deckard.net.model.ApiClaudeScreen
+import com.costafotiadis.deckard.net.model.ApiClaudeScreenKind
+import com.costafotiadis.deckard.net.model.ApiClaudeScreenKind.Chat
+import com.costafotiadis.deckard.net.model.ApiClaudeScreenKind.Listing
+import com.costafotiadis.deckard.net.model.ApiClaudeScreenKind.ManyTexts
+import com.costafotiadis.deckard.net.model.ApiClaudeScreenKind.OneText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -9,49 +16,101 @@ import org.junit.Test
 
 class PostPickerPromptTest {
 
-    private val longPost = "word ".repeat(300).trim() + "\n\nand the ending."
+    private val longPost = "start " + "word ".repeat(300) + "right in here " + "word ".repeat(300) + "\n\nand the ending."
 
     @Test
-    fun `numbers each piece with how long it is and only how it starts`() {
-        val lines = PostPickerPrompt.question(screen("Jane Smith" to 240, longPost to 1200)).lines()
+    fun `numbers each piece with how long it is, how it starts and how it ends`() {
+        val lines = PostPickerPrompt.question(listOf("Jane\u00A0 Smith\n", longPost)).lines()
 
-        assertEquals(listOf("1 | 2 words | Jane Smith", "2 | 303 words | ${longPost.take(160)}…"), lines)
-        assertFalse(lines.any { "the ending" in it })
+        val squashed = longPost.replace(Regex("\\s+"), " ")
+        assertEquals(listOf("1 | 2 words | Jane Smith", "2 | 607 words | ${squashed.take(240)}… … ${squashed.takeLast(120)}"), lines)
+        assertFalse(lines.any { "right in here" in it })
     }
 
     @Test
-    fun `picks the post covering the middle even when another one's text is nearer to it`() {
-        val screen = screen("Brian's post" to 1000, "Antoine" to 1150, "Antoine's post" to 1450, "Eva" to 1900, "Eva's post" to 2000)
+    fun `picks the text covering the middle, or the one whose header does`() {
+        val covering = screen("Brian's post" to 1000..1140, "Antoine's post" to 1150..1300, "Eva's post" to 1450..1600)
+        assertEquals("Antoine's post", pick(covering, 1, 2, 3, kind = Listing))
 
-        assertEquals("Antoine's post", PostPickerPrompt.post(listOf(1, 3, 5), screen))
+        val header = screen("Brian's post" to 1000..1100, "Antoine" to 1150..1200, "Antoine's post" to 1450..1500, "Eva" to 1900..1950, "Eva's post" to 2000..2100)
+        assertEquals("Antoine's post", pick(header, 1, 3, 5))
     }
 
     @Test
-    fun `picks the post above when the next one's header starts below the middle`() {
-        val screen = screen("Brian's post" to 800, "Antoine" to 1300, "Antoine's post" to 1600)
+    fun `picks the text above when the next one's header starts below the middle`() {
+        val screen = screen("Brian's post" to 800..900, "Antoine" to 1300..1400, "Antoine's post" to 1600..1700)
 
-        assertEquals("Brian's post", PostPickerPrompt.post(listOf(1, 3), screen))
+        assertEquals("Brian's post", pick(screen, 1, 3))
     }
 
     @Test
-    fun `picks the first post when they all start below the middle`() {
-        assertEquals("The post", PostPickerPrompt.post(listOf(3), screen("Search" to 100, "Jane" to 1700, "The post" to 1900)))
+    fun `picks the first text when they all start below the middle`() {
+        assertEquals("The post", pick(screen("Search" to 100..160, "Jane" to 1700..1760, "The post" to 1900..1960), 3))
     }
 
     @Test
-    fun `hands back the text untouched and joins pieces that follow each other`() {
-        val screen = screen("Jane" to 100, longPost to 200, "part two" to 900, "Like" to 1000, "Another post" to 1900)
+    fun `hands the text back untouched, with the pieces that follow each other joined`() {
+        val screen = screen("Jane" to 100..160, longPost to 200..800, "part two" to 900..960, "Like" to 1000..1060, "Another post" to 1900..1960)
 
-        assertEquals("$longPost\n\npart two", PostPickerPrompt.post(listOf(5, 3, 2, 2), screen))
+        assertEquals("$longPost\n\npart two", pick(screen, 5, 3, 2, 2))
     }
 
     @Test
-    fun `no post when it names nothing or nothing real`() {
-        listOf(emptyList(), listOf(0), listOf(7, -1)).forEach {
-            assertNull(PostPickerPrompt.post(it, screen("Jane" to 100, "Like" to 200)))
-        }
+    fun `everything belongs together on a screen with one text, and nothing does in a list`() {
+        val screen = screen("The title" to 200..300, "A caption" to 310..350, "First half" to 400..1100, "second half" to 1110..1300)
+
+        assertEquals("The title\n\nFirst half\n\nsecond half", pick(screen, 1, 3, 4, kind = OneText))
+        assertEquals("second half", pick(screen, 1, 3, 4, kind = Listing))
     }
 
-    private fun screen(vararg pieces: Pair<String, Int>) =
-        ScreenText(pieces.map { (text, top) -> ScreenTextItem(text, top, top + 60) }, height = 2400)
+    @Test
+    fun `every message in a chat stands alone, and the order they come in does not matter`() {
+        val screen = screen("the last one" to 2000..2100, "the long one" to 1240..1990, "the first one" to 1130..1190)
+
+        assertEquals("the long one", pick(screen, 1, 2, 3, kind = Chat))
+        assertEquals("the first one", pick(screen("later" to 1900..2000, "the first one" to 1700..1800), 1, 2, kind = Chat))
+    }
+
+    @Test
+    fun `cuts a text out of the labels around it and leaves it as it was`() {
+        val card = "From travel, Lost in Rome, We landed\u00A0at  noon and\nnever went back, 12 upvotes"
+
+        assertEquals("We landed\u00A0at  noon and\nnever went back", cut(card, "we landed at noon", "and never went back"))
+        assertEquals("We landed\u00A0at  noon and\nnever went back", cut(card, "We landed at noon or so", "so I never went back"))
+    }
+
+    @Test
+    fun `keeps all of a labelled text when the words it was given are not in it`() {
+        val card = "From travel, We landed at noon, 12 upvotes"
+
+        assertEquals(card, cut(card, "Somewhere else entirely", "nothing like it"))
+        assertEquals(card, cut(card, "", "…"))
+        assertEquals(card, cut(card, "at noon, 12 upvotes", "From travel, We"))
+    }
+
+    @Test
+    fun `a labelled piece is a text of its own, whether or not it is also among the pieces`() {
+        val screen = screen("by A, one, 2 likes" to 1000..1100, "by B, two, 3 likes" to 1150..1300)
+        val answer = ApiClaudeScreen(ManyTexts, listOf(1), listOf(ApiClaudeLabelled(1, "one", "one"), ApiClaudeLabelled(2, "two", "two")))
+
+        assertEquals("two", PostPickerPrompt.textInTheMiddle(answer, screen))
+    }
+
+    @Test
+    fun `no text when it names nothing or nothing real`() {
+        val screen = screen("Jane" to 100..160, "Like" to 200..260)
+
+        assertNull(pick(screen))
+        assertNull(pick(screen, 0))
+        assertNull(pick(screen, 7, -1))
+    }
+
+    private fun pick(screen: ScreenText, vararg pieces: Int, kind: ApiClaudeScreenKind = ManyTexts) =
+        PostPickerPrompt.textInTheMiddle(ApiClaudeScreen(kind, pieces.toList(), emptyList()), screen)
+
+    private fun cut(text: String, first: String, last: String) =
+        PostPickerPrompt.textInTheMiddle(ApiClaudeScreen(ManyTexts, listOf(1), listOf(ApiClaudeLabelled(1, first, last))), screen(text to 1000..1300))
+
+    private fun screen(vararg pieces: Pair<String, IntRange>) =
+        ScreenText(pieces.map { (text, rows) -> ScreenTextItem(text, rows.first, rows.last) }, height = 2400)
 }

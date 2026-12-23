@@ -46,7 +46,7 @@
     <string name="setup_gesture_double_tap_detail">He judges the post in the middle of your screen, even one the feed has cut short. Takes a few seconds.</string>
     <string name="setup_section_how_he_works">HOW HE WORKS</string>
     <string name="setup_settings_title">What you can change</string>
-    <string name="setup_settings_detail">How he shows he\'s reading. The only choice he gives you, so far.</string>
+    <string name="setup_settings_detail">How he finds the text, and how he shows he\'s reading it.</string>
 
     <!--
       The settings screen. These were setup_shutter_* while the picker lived on the setup screen;
@@ -54,6 +54,12 @@
     -->
     <string name="settings_title">What you can change</string>
     <string name="settings_back">Back to setup</string>
+    <string name="settings_section_finding">HOW HE FINDS THE TEXT</string>
+    <string name="settings_find_detail">He has rules for Reddit, LinkedIn and Gmail. He can\'t read any other app without Claude, so there it makes no difference what you pick.</string>
+    <string name="settings_find_rules">Rules only</string>
+    <string name="settings_find_rules_detail">Instant. Nothing goes to Claude.</string>
+    <string name="settings_find_rules_and_claude">Rules, then Claude</string>
+    <string name="settings_find_rules_and_claude_detail">Claude takes out what the rules left in. That adds about a second.</string>
     <string name="settings_section_the_shutter">WHEN HE READS THE SCREEN</string>
     <string name="settings_shutter_detail">A double tap on the tab reads your screen. Pick how it says so — tap one to see it play here.</string>
     <string name="settings_shutter_none">Nothing at all</string>

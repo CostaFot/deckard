@@ -7,6 +7,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.costafotiadis.deckard.shutter.ShutterEffectStore
+import com.costafotiadis.deckard.slop.FindModeStore
 import com.costafotiadis.deckard.ui.DeckardApp
 import com.costafotiadis.design.theme.AppTheme
 import com.costafotiadis.logging.logDebug
@@ -21,6 +22,9 @@ import javax.inject.Inject
 class MainActivity : AppCompatActivity() {
 
     @Inject
+    lateinit var findModes: FindModeStore
+
+    @Inject
     lateinit var shutterEffects: ShutterEffectStore
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -28,9 +32,12 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         setContent {
+            val findMode by findModes.selected.collectAsStateWithLifecycle()
             val shutter by shutterEffects.selected.collectAsStateWithLifecycle()
             AppTheme {
                 DeckardApp(
+                    findMode = findMode,
+                    onPickFindMode = findModes::select,
                     shutter = shutter,
                     onPickShutter = shutterEffects::select,
                 )

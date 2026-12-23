@@ -13,7 +13,8 @@ Android 11+. Not on Play, so you build it yourself.
 
 Two API keys, in `local.properties` or exported as environment variables of the same name:
 
-- `ANTHROPIC_API_KEY`. Claude Haiku finds the post among everything else on the screen.
+- `ANTHROPIC_API_KEY`. Claude Haiku finds the text among everything else on the screen. Reddit,
+  LinkedIn and Gmail work without it.
 - `AI_DETECTOR_API_KEY`. Pangram judges it.
 
 Two permissions, both granted from the setup screen: draw over other apps, and the accessibility
@@ -59,5 +60,8 @@ Under 50 words he will not guess. That is Pangram's own floor.
 
 He judges the post in the middle of the screen, so scroll the one you are asking about there.
 
-Nothing is read until you ask. Then the first 160 characters of each piece of text on the screen go
-to Claude, and the whole post goes to Pangram. What you are typing is never read.
+Nothing is read until you ask. Then the start and end of each piece of text on the screen go to
+Claude, and the whole post goes to Pangram. What you are typing is never read.
+
+He has rules of his own for Reddit, LinkedIn and Gmail. Pick **Rules only** in the settings and nothing
+from those three goes to Claude, and he answers a second sooner. Any other app needs Claude either way.

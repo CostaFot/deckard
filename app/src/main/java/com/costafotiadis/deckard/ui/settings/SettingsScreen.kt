@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,20 +40,23 @@ import com.costafotiadis.deckard.mascot.TitleTextStyle
 import com.costafotiadis.deckard.shutter.ShutterEffect
 import com.costafotiadis.deckard.shutter.ShutterLoop
 import com.costafotiadis.deckard.shutter.ShutterSurface
+import com.costafotiadis.deckard.slop.FindMode
 import com.costafotiadis.deckard.ui.component.DeckardPage
 import com.costafotiadis.deckard.ui.component.SectionLabel
 import com.costafotiadis.textresource.asString
 import kotlinx.coroutines.delay
 
 /**
- * The things about Deckard you get to decide. One section today — how he announces a read
- * — and it is a list of sections so that the second one costs a section and nothing else.
+ * The things about Deckard you get to decide, a section each: how he finds the text to judge, and how
+ * he announces that he is reading.
  *
  * It is its own destination rather than the foot of the setup screen because the two are different
  * kinds of screen: setup is a checklist you finish once, this is a preference you come back to.
  */
 @Composable
 internal fun SettingsScreen(
+    findMode: FindMode,
+    onPickFindMode: (FindMode) -> Unit,
     shutter: ShutterEffect,
     onPickShutter: (ShutterEffect) -> Unit,
     onBack: () -> Unit,
@@ -65,12 +69,16 @@ internal fun SettingsScreen(
                 Heading(onBack = onBack)
 
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionLabel(text = stringResource(R.string.settings_section_finding))
+                    Detail(text = stringResource(R.string.settings_find_detail))
+                    FindMode.entries.forEach { mode ->
+                        FindModeRow(mode = mode, selected = mode == findMode, onClick = { onPickFindMode(mode) })
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionLabel(text = stringResource(R.string.settings_section_the_shutter))
-                    Text(
-                        text = stringResource(R.string.settings_shutter_detail),
-                        style = BodyTextStyle.copy(fontSize = 13.sp, lineHeight = 18.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Detail(text = stringResource(R.string.settings_shutter_detail))
                     ShutterEffect.entries.forEach { effect ->
                         ShutterRow(
                             effect = effect,
@@ -133,6 +141,31 @@ private fun Heading(onBack: () -> Unit) {
     }
 }
 
+/** A line or two of small print, under a section's label or inside a choice. */
+@Composable
+private fun Detail(text: String) {
+    Text(
+        text = text,
+        style = BodyTextStyle.copy(fontSize = 13.sp, lineHeight = 18.sp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/** One way of finding the text, and what choosing it means. */
+@Composable
+private fun FindModeRow(
+    mode: FindMode,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    ChoiceRow(selected = selected, onClick = onClick) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            ChoiceLabel(text = mode.label.asString(), selected = selected)
+            Detail(text = mode.detail.asString())
+        }
+    }
+}
+
 /**
  * One effect to choose from, with the effect itself running in the box beside its name. The
  * miniature is not a picture of the variant, it is the variant — the same painter, told it is being
@@ -145,10 +178,37 @@ private fun ShutterRow(
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(14.dp)
+    ChoiceRow(selected = selected, onClick = onClick) {
+        ChoiceLabel(text = effect.label.asString(), selected = selected, modifier = Modifier.weight(1f))
+        Box(
+            modifier = Modifier
+                .width(68.dp)
+                .height(40.dp)
+                .clip(RoundedCornerShape(5.dp))
+                .background(colors.surfaceContainerHigh)
+                .border(1.dp, colors.outlineVariant, RoundedCornerShape(5.dp)),
+        ) {
+            ShutterLoop(
+                effect = effect,
+                modifier = Modifier.matchParentSize(),
+                scale = MINIATURE_SCALE,
+            )
+        }
+    }
+}
+
+/** The box every choice on this screen sits in, drawn in ink when it is the one in force. */
+@Composable
+private fun ChoiceRow(
+    selected: Boolean,
+    onClick: () -> Unit,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
     Surface(
+        selected = selected,
         onClick = onClick,
-        shape = shape,
+        shape = RoundedCornerShape(14.dp),
         color = Color.Transparent,
         contentColor = colors.onSurface,
         border = BorderStroke(1.dp, if (selected) colors.onSurface else colors.outlineVariant),
@@ -157,29 +217,20 @@ private fun ShutterRow(
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = effect.label.asString(),
-                style = TitleTextStyle.copy(fontSize = 14.sp),
-                color = if (selected) colors.onSurface else colors.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            Box(
-                modifier = Modifier
-                    .width(68.dp)
-                    .height(40.dp)
-                    .clip(RoundedCornerShape(5.dp))
-                    .background(colors.surfaceContainerHigh)
-                    .border(1.dp, colors.outlineVariant, RoundedCornerShape(5.dp)),
-            ) {
-                ShutterLoop(
-                    effect = effect,
-                    modifier = Modifier.matchParentSize(),
-                    scale = MINIATURE_SCALE,
-                )
-            }
-        }
+            content = content,
+        )
     }
+}
+
+@Composable
+private fun ChoiceLabel(text: String, selected: Boolean, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Text(
+        text = text,
+        style = TitleTextStyle.copy(fontSize = 14.sp),
+        color = if (selected) colors.onSurface else colors.onSurfaceVariant,
+        modifier = modifier,
+    )
 }
 
 /** How long a tapped effect holds its working state before letting go. */

@@ -65,17 +65,20 @@ what fails when one is missing.
 
 **`scripts/deckard` drives the debug build on a connected device** and is the fast way to see a
 change working: `install [ai|assisted|human|mixed]` (build, install, re-grant, wait for the
-accessibility service to bind), `grant`, `start` / `stop` / `dismiss`, `summon` (a double tap on
-the tab), `effect [name]` / `shutter [package]` (pick and fire the screenshot effect — see *The shutter*
-below), `shot`, `log`. It is *On a device* below, automated — including both traps that make the
-accessibility setting silently revert, and the rebind after every reinstall. Every wait polls for
-the state it wants rather than sleeping a guessed number of seconds.
+accessibility service to bind), `grant`, `start` / `stop` / `dismiss`, `summon` (a double tap on the
+tab), `read [file.json]` (save the text he would read off this screen), `mode [rules|claude]` (how
+he finds the text — see *Screen reading* below), `effect [name]` / `shutter [package]` (pick and
+fire the screenshot effect — see *The shutter* below), `shot`, `log`. It is *On a device* below,
+automated — including both traps that make the accessibility setting silently revert, and the rebind
+after every reinstall. Every wait polls for the state it wants rather than sleeping a guessed number
+of seconds.
 
 To use it after install, open the app and work through `MainActivity`'s setup screen: enable the
 accessibility service (it reads the screen's text), grant draw-over-apps, then start Deckard. A
 **double tap** on the left-edge tab summons the mascot, who judges the post in the middle of the
-screen. Finding the post needs `ANTHROPIC_API_KEY` and judging it needs `AI_DETECTOR_API_KEY`, both
-from `local.properties` or the environment; without the first he says he has no Claude key.
+screen. Finding the post needs `ANTHROPIC_API_KEY` in every app he has no rules for, and judging it
+needs `AI_DETECTOR_API_KEY`, both from `local.properties` or the environment; without the first he
+says he has no Claude key.
 
 The on-device LLM is only used by the OCR readers, which nothing injects today. To give them a model,
 `adb push` a `.litertlm` into `/sdcard/Android/data/<applicationId>/files/models/` (≈2.4–3.5 GB; the
@@ -162,16 +165,17 @@ settings screen is meant to grow a section at a time.
   is now dead (COS-246).
 - The `entry<T> { }` builder inside `entryProvider { }` is a **member** of `EntryProviderScope`, not
   a top-level function — importing `androidx.navigation3.runtime.entry` does not resolve.
-- The shutter choice is hoisted to `MainActivity`, which injects `ShutterEffectStore` and passes it
-  down, because that store is a process-wide singleton the overlay service reads too: the settings
-  screen is one of two things looking at the same value, not the place it lives.
+- The two choices are hoisted to `MainActivity`, which injects `FindModeStore` and
+  `ShutterEffectStore` and passes them down, because each store is a process-wide singleton that is
+  read outside the Activity too: the settings screen is one of two things looking at the same value,
+  not the place it lives.
 - The page frame both screens are written on is `ui/component/PageScaffolding.kt` (`DeckardPage`,
   `SectionLabel`). It is a column rather than a Surface so a caller can draw over it — the settings
   screen plays an effect full-size on top of its own page.
 - **`scripts/deckard` knows about the second screen.** A relaunch resumes the back stack where it
   was left, so `open_setup` presses back out of settings before anything taps the setup screen, and
-  `open_settings` taps through to it before the `effect` verb can reach a row. The two are told
-  apart by a line only the settings screen says (`WHEN HE TAKES THE PICTURE`) — the door's own
+  `open_settings` taps through to it before the `mode` and `effect` verbs can reach a row. The two
+  are told apart by a line only the settings screen says (`HOW HE FINDS THE TEXT`) — the door's own
   title is on both.
 
 ### The shutter — `shutter/`
@@ -294,33 +298,52 @@ they name an effect, they are not something he says, so they never go through `D
 
 - `slop/ScreenTextReader` is the seam (returns `slop/ScreenReadResult`), with its impls behind Hilt
   qualifiers in `di/ScreenTextModule.kt`.
-- **`PickedPostScreenTextReader`** (`@PickedPostScreenText`, **in use**) is three steps, and which one
+- **`PickedPostScreenTextReader`** (`@PickedPostScreenText`, **in use**) works in steps, and which one
   does what is the design:
-    1. `DeckardAccessibilityService` copies **every** piece of text the front app window exposes
-       (`accessibility/ScreenText.kt`; about 115 ms on LinkedIn). It knows nothing about any app. For
-       each node it keeps the longer of `text` and `contentDescription`, which is what gets a
-       **collapsed LinkedIn post whole**: the node draws "… more" and describes all of it. Password
-       and editable fields are never read.
-    2. `slop/ClaudePostPicker` sends Claude Haiku a numbered list with only the **first 160
-       characters** of each piece (`PostPickerPrompt`), and gets back the numbers of the pieces that
-       are post text, held to a JSON schema. Claude never writes the text back, so nothing can be
-       reworded on the way to Pangram, which would bias it toward "AI".
-    3. **The app, not Claude, chooses** the post covering the middle of the screen, from where the
-       pieces sit. Thinking is off for speed, and with it off Haiku cannot also pair posts with
-       authors or judge positions: that prompt got 16 of 39 runs right through the API. The one
-       question it is asked now gets 19 of 21 LinkedIn screens, in 0.8 s. **Test a prompt change
-       through the API with thinking off**; the same prompt through Claude Code looked fine.
-       `screenshots/picker/check.py` does that on the 21 saved screens. It is gitignored with them,
-       because they are other people's posts, so it is only in Costa's main checkout.
+    1. `DeckardAccessibilityService` copies the nodes of the front app window, and `screenText()`
+       (`accessibility/ScreenText.kt`) turns them into pieces of text in the app's own order. For each
+       node it keeps the longer of `text` and `contentDescription`, which is what gets a **collapsed
+       LinkedIn post whole**: the node draws "… more" and describes all of it. The exception is a
+       description that is the same text plus who sent it and when, which is how a chat does it. What
+       pictures say is dropped, and password and editable fields are never read.
+    2. `postByRules()` (`accessibility/AppRules.kt`) looks for the post without asking anybody, in the
+       three apps it knows: **Reddit, LinkedIn and Gmail**. In the first two every post, comment and
+       advert is an entry of a scrolling list, so the entry under the middle of the screen is the post.
+       Reddit nests its lists: the pager around the page is not one, the post inside an entry that
+       scrolls by itself does not split that entry up, and a strip of cards that runs across is no
+       part of the entry it sits in.
+    3. `slop/FindMode`, picked in Settings, says what happens next in those apps. **Rules only** judges
+       what the rules found and **never sends anything from them to Claude**, not even a screen the
+       rules can make nothing of. **Rules, then Claude** (the default) has Claude take out what the
+       rules left in, and hands Claude the whole screen when they found nothing.
+    4. **Every other app goes to Claude Haiku whole**, whichever mode is on. It gets a numbered list
+       with how each piece starts and ends (`PostPickerPrompt`) and answers with what kind of screen it
+       is and the numbers of the pieces somebody wrote to be read, held to a JSON schema. It never
+       writes the text back, so nothing can be reworded on the way to Pangram, which would bias it
+       toward "AI". **The app, not Claude, chooses** the text covering the middle of the screen, from
+       where the pieces sit, because with thinking off Haiku cannot judge positions.
+- **`screenshots/picker/check.py` scores all of this** on 168 saved screens, by running the app's own
+  code on them (`SavedScreensTest`) and asking Claude three times about each: 165 came out right every
+  time on 2026-12-23, half of the answers in under 0.8 s, for under ten cents. **Run it after touching a
+  prompt, a rule or `ScreenText.kt`.** A prompt tried through Claude Code instead looks fine when it is
+  not. The screens are other people's posts, so they are gitignored and only in Costa's main checkout;
+  the ones that need no Claude also run with the unit tests there, and CI skips them.
+- A browser works out what a page says only once somebody asks, so `screenNodes()` keeps asking until
+  the page is no longer one big empty box, and the service empties its node cache before every read:
+  it listens to no events, so nothing else would tell it that the screen has changed. Gmail leaves the
+  body of an email out until it is scrolled, and hands it over when asked for that view by its id.
+- **Some apps hand over nothing.** YouTube exposes the names and buttons around its comments and not
+  the comments, not even in hidden nodes. No prompt can fix that; it takes a screenshot (COS-455).
 - `DetectSlopUseCase.prepare()` runs Pangram's model check and opens the connection while Claude is
   still answering, which is worth about 0.8 s on the first check.
 - `AnthropicService` has an OkHttp client of its own. The shared one puts Pangram's key on every
   request, in the same `x-api-key` header Claude uses.
-- **Do not add a per-app extractor.** The first accessibility reader was built on them (LinkedIn, X, a
-  generic walk) and was retired for it (COS-249, 2026-09-14; tag **`a11y-reader`**, kept for COS-225):
-  every app was a fresh reverse-engineering job, and a wrong read hands the detector chrome. Reading
-  the tree came back on 2026-12-23 with Claude doing the part those rules did badly (COS-451). If a
-  screen reads badly, it is the prompt's problem.
+- **Keep the rules for an app small.** The first accessibility reader was nothing but per-app
+  extractors (LinkedIn, X, a generic walk) and was retired for it (COS-249, 2026-09-14; tag
+  **`a11y-reader`**, kept for COS-225): every app was a fresh reverse-engineering job, and a wrong read
+  hands the detector chrome. Rules came back on 2026-12-23 for the big apps only, at Costa's word,
+  because now one that stops matching falls back to Claude, unless **Rules only** is on. Everything
+  has to work without them.
 - **`OcrContentScreenTextReader`** and **`OcrScreenTextReader`** photograph the screen and have the
   on-device `llm/VisionModel` isolate the post, or transcribe everything. Slow, hard-require a loaded
   model, see only what is drawn, and nothing injects them. `di/VisionModelModule` binds the model.
@@ -414,8 +437,8 @@ bodies.
 
 The pivot + rename are done and the build is green (`:app:compileDebugKotlin`,
 `:app:testDebugUnitTest`, `:app:lintDebug`). End to end today: summon Deckard (a double tap on
-the edge tab) → **the screen's text** (announced with the chosen `shutter/` effect) → **Claude
-finds the post** → **Pangram detection** → the bubble shows the verdict as a **report card**
+the edge tab) → **the screen's text** (announced with the chosen `shutter/` effect) → **rules or
+Claude find the post** → **Pangram detection** → the bubble shows the verdict as a **report card**
 (`mascot/SlopReportCard`).
 
 Done: the API→domain→UI wiring (`AiDetectorRepository` + `DetectSlopUseCase`, base URL/auth in
