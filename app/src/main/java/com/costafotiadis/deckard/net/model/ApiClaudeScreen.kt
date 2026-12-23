@@ -7,12 +7,14 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 
 /**
- * What Claude makes of a whole screen: what kind of [screen] it is, the numbers of the [pieces] of
- * text somebody wrote to be read, and which of those have labels in the same piece ([labelled]).
+ * What Claude makes of a whole screen: what kind of [screen] it is, the numbers of the pieces of a
+ * [notice] on it, those of the [pieces] of text somebody wrote to be read, and which of those have
+ * labels in the same piece ([labelled]).
  */
 @Serializable
 data class ApiClaudeScreen(
     val screen: ApiClaudeScreenKind,
+    val notice: List<Int>,
     val pieces: List<Int>,
     val labelled: List<ApiClaudeLabelled>,
 ) {
@@ -25,6 +27,7 @@ data class ApiClaudeScreen(
               "type": "object",
               "properties": {
                 "screen": {"type": "string", "enum": ["one text", "many texts", "chat", "list", "notice", "nothing"]},
+                "notice": {"type": "array", "items": {"type": "integer"}},
                 "pieces": {"type": "array", "items": {"type": "integer"}},
                 "labelled": {
                   "type": "array",
@@ -40,7 +43,7 @@ data class ApiClaudeScreen(
                   }
                 }
               },
-              "required": ["screen", "pieces", "labelled"],
+              "required": ["screen", "notice", "pieces", "labelled"],
               "additionalProperties": false
             }
             """,

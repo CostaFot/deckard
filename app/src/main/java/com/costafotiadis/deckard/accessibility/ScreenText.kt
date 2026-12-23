@@ -90,7 +90,8 @@ internal class ListRow(val top: Int, val bottom: Int, val isPage: Boolean = fals
  *   exception is a description that is the same text in a few more words, the way a chat adds who
  *   sent a message and when.
  * - Said twice, by a node and by the ones inside it, a text is kept once ([TextReader.read]).
- * - What a picture says is somebody's description of it, or the name of an icon, and is left out.
+ * - What a picture says is somebody's description of it, or the name of an icon, and is left out. So
+ *   is what a web page says of itself, which is the title Firefox gives the tab.
  * - The order is the app's own and not the height on the screen, which would shuffle a side menu in
  *   between the paragraphs of the article next to it.
  * - A browser breaks a paragraph into one node per link and per stretch between links, and those are
@@ -175,7 +176,7 @@ private class TextReader(private val screen: ScreenNodes) {
     }
 
     private fun NodeText.piece(inPage: Boolean, row: ListRow?): TextPiece? {
-        if (!isOnScreen()) return null
+        if (!isOnScreen() || type == WEB_PAGE) return null
         val drawn = text.orEmpty()
         val described = description.orEmpty()
         val isLabelled = drawn.squash().let { it in described.squash() && it.length * 2 >= described.squash().length }

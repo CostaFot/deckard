@@ -333,9 +333,11 @@ they name an effect, they are not something he says, so they never go through `D
        is and the numbers of the pieces somebody wrote to be read, held to a JSON schema. It never
        writes the text back, so nothing can be reworded on the way to Pangram, which would bias it
        toward "AI". **The app, not Claude, chooses** the text covering the middle of the screen, from
-       where the pieces sit, because with thinking off Haiku cannot judge positions.
-- **`screenshots/picker/check.py` scores all of this** on 192 saved screens, by running the app's own
-  code on them (`SavedScreensTest`) and asking Claude three times about each: 186 came out right every
+       where the pieces sit, because with thinking off Haiku cannot judge positions. A web page goes on
+       saying what is behind a cookie notice, so Claude names the pieces of the notice too, and text
+       behind one that takes up the middle is not judged.
+- **`screenshots/picker/check.py` scores all of this** on 208 saved screens, by running the app's own
+  code on them (`SavedScreensTest`) and asking Claude three times about each: 207 came out right every
   time on 2026-12-23, half of the answers in under 0.8 s, for under ten cents. **Run it after touching a
   prompt, a rule or `ScreenText.kt`.** A prompt tried through Claude Code instead looks fine when it is
   not. The screens are other people's posts, so they are gitignored and only in Costa's main checkout;
@@ -346,6 +348,8 @@ they name an effect, they are not something he says, so they never go through `D
   body of an email out until it is scrolled, and hands it over when asked for that view by its id.
 - **Some apps hand over nothing.** YouTube exposes the names and buttons around its comments and not
   the comments, not even in hidden nodes. No prompt can fix that; it takes a screenshot (COS-455).
+  Android does it too: while an app has a menu or a tip open that takes every touch, it lists only
+  that window, and what is under it cannot be read until it is closed.
 - `DetectSlopUseCase.prepare()` runs Pangram's model check and opens the connection while Claude is
   still answering, which is worth about 0.8 s on the first check.
 - `AnthropicService` has an OkHttp client of its own. The shared one puts Pangram's key on every

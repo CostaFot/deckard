@@ -34,6 +34,9 @@ internal object PostPickerPrompt {
      */
     private const val HEADER_SHARE = 0.125f
 
+    /** The most room a notice leaves between two of its lines or buttons, out of the screen's height. */
+    private const val NOTICE_GAP_SHARE = 0.1f
+
     /** The fewest words worth looking for: fewer turn up in places that are not the one meant. */
     private const val FEWEST_WORDS = 3
     private const val SPACES = """[\s\u00A0]+"""
@@ -46,8 +49,10 @@ internal object PostPickerPrompt {
         - "many texts": texts by several people, such as a feed, comments or reviews.
         - "chat": messages people send each other, in a chat or text message app. Each message is a text of its own, however long.
         - "list": one short thing after another, each complete in one piece, such as headlines, search results or an inbox.
-        - "notice": a cookie or privacy notice, or a request to sign in or subscribe, takes up the screen.
+        - "notice": nothing but a cookie or privacy notice, or a request to sign in or subscribe.
         - "nothing": none of these, such as menus, settings or a list of apps.
+
+        "notice": the numbers of all the pieces of a cookie or privacy notice, or of a request to sign in or subscribe, with its buttons. Most screens have none. When it lies over a text, name that text under "pieces" all the same.
 
         "pieces": the numbers of every piece that somebody wrote to be read: the text of a post, a comment, a reply, a review, an article, an email, a message or an advert. Include every such text on the screen, sponsored ones and short ones too, and all the pieces of one that is split into several, with its title, headings and list items. When the screen is "one text", give the pieces of that text only, without adverts or anything by somebody else. Leave out everything around the texts: who wrote, liked or shared them and when ("Comment by Jane, 2 days ago, 5 votes"), job titles, buttons, counts, the title of a link, video or download attached to a post, lists of links or headlines, descriptions of pictures, cookie and privacy notices, what a site, a community or an app says about itself, and the app's own menus, tabs and settings.
 
@@ -82,7 +87,21 @@ internal object PostPickerPrompt {
         val text = texts.lastOrNull { text -> middle in text.minOf { it.top }..text.maxOf { it.bottom } }
             ?: texts.filter { it.first().top <= middle + HEADER_SHARE * screen.height }.maxByOrNull { it.first().top }
             ?: texts.minByOrNull { it.first().top }
-        return text?.joinToString("\n\n") { it.text }
+        return text?.takeUnless { it.isBehind(answer.notice, screen) }?.joinToString("\n\n") { it.text }
+    }
+
+    /**
+     * Whether a [notice] takes up the middle of the [screen] and hides some of this text there: a page
+     * goes on saying what is behind one. A box between two paragraphs takes up the middle as well, but
+     * hides nothing.
+     */
+    private fun List<ScreenTextItem>.isBehind(notice: List<Int>, screen: ScreenText): Boolean {
+        val pieces = notice.mapNotNull { screen.items.getOrNull(it - 1) }
+        val middle = screen.height / 2
+        val gap = (NOTICE_GAP_SHARE * screen.height).toInt()
+        val isInTheMiddle = pieces.any { it.top <= middle && it.bottom >= middle - gap } &&
+            pieces.any { it.bottom >= middle && it.top <= middle + gap }
+        return isInTheMiddle && any { text -> pieces.any { it.top < text.bottom && text.top < it.bottom } }
     }
 
     /**

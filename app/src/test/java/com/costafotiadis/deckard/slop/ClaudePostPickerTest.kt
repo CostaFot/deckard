@@ -55,7 +55,7 @@ class ClaudePostPickerTest {
         picker.pick(screen)
 
         assertEquals(PostPickerPrompt.WHOLE_SCREEN, request.captured.system)
-        assertEquals("""["screen","pieces","labelled"]""", request.captured.outputConfig.format.schema["required"].toString())
+        assertEquals("""["screen","notice","pieces","labelled"]""", request.captured.outputConfig.format.schema["required"].toString())
     }
 
     @Test
@@ -83,7 +83,7 @@ class ClaudePostPickerTest {
 
     @Test
     fun `no pieces is a screen with no post, not an error`() = runTest {
-        coEvery { service.createMessage(any()) } returns answer("""{"screen":"nothing","pieces":[],"labelled":[]}""")
+        coEvery { service.createMessage(any()) } returns answer("""{"screen":"nothing","notice":[],"pieces":[],"labelled":[]}""")
         assertNull(picker.pick(screen).value())
 
         coEvery { service.createMessage(any()) } returns answer("""{"pieces":[]}""")
@@ -102,7 +102,7 @@ class ClaudePostPickerTest {
     private fun Result<Throwable, String?>.value() = (this as Result.Success).value
 
     private companion object {
-        const val WHOLE_SCREEN = """{"screen":"many texts","pieces":[2],"labelled":[]}"""
+        const val WHOLE_SCREEN = """{"screen":"many texts","notice":[],"pieces":[2],"labelled":[]}"""
         const val ONE_POST = """{"pieces":[2]}"""
     }
 }

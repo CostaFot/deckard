@@ -51,6 +51,16 @@ class ScreenTextTest {
     }
 
     @Test
+    fun `leaves out the title a browser gives the page itself`() {
+        val texts = read(
+            node("The article - The site", type = WEB_PAGE, bottom = HEIGHT),
+            node("What the article says", depth = 1),
+        )
+
+        assertEquals(listOf("What the article says"), texts)
+    }
+
+    @Test
     fun `keeps the order of the app and clips a piece to the screen`() {
         val screen = screenText(screen(node("menu", top = 500, bottom = HEIGHT + 400), node("article", top = -50, bottom = 90)))
 

@@ -91,9 +91,26 @@ class PostPickerPromptTest {
     @Test
     fun `a labelled piece is a text of its own, whether or not it is also among the pieces`() {
         val screen = screen("by A, one, 2 likes" to 1000..1100, "by B, two, 3 likes" to 1150..1300)
-        val answer = ApiClaudeScreen(ManyTexts, listOf(1), listOf(ApiClaudeLabelled(1, "one", "one"), ApiClaudeLabelled(2, "two", "two")))
+        val answer = ApiClaudeScreen(ManyTexts, emptyList(), listOf(1), listOf(ApiClaudeLabelled(1, "one", "one"), ApiClaudeLabelled(2, "two", "two")))
 
         assertEquals("two", PostPickerPrompt.textInTheMiddle(answer, screen))
+    }
+
+    @Test
+    fun `no text when the middle is a notice with the text behind it`() {
+        val screen = screen("We use cookies" to 1000..1150, "Accept" to 1300..1400, "The post" to 700..1100, "more of it" to 1350..2300)
+
+        assertNull(pick(screen, 3, 4, notice = listOf(1, 2)))
+        assertEquals("The post\n\nmore of it", pick(screen, 3, 4))
+    }
+
+    @Test
+    fun `a notice away from the middle or in between two paragraphs hides nothing`() {
+        val atTheEdges = screen("Get our app" to 0..200, "The post" to 210..2300, "We use cookies" to 1900..2100, "Accept" to 2150..2300)
+        assertEquals("The post", pick(atTheEdges, 2, notice = listOf(1, 3, 4)))
+
+        val inBetween = screen("The post" to 300..1000, "Get our letters" to 1050..1150, "Subscribe" to 1200..1300, "more of it" to 1350..2300)
+        assertEquals("The post\n\nmore of it", pick(inBetween, 1, 4, kind = OneText, notice = listOf(2, 3)))
     }
 
     @Test
@@ -105,11 +122,11 @@ class PostPickerPromptTest {
         assertNull(pick(screen, 7, -1))
     }
 
-    private fun pick(screen: ScreenText, vararg pieces: Int, kind: ApiClaudeScreenKind = ManyTexts) =
-        PostPickerPrompt.textInTheMiddle(ApiClaudeScreen(kind, pieces.toList(), emptyList()), screen)
+    private fun pick(screen: ScreenText, vararg pieces: Int, kind: ApiClaudeScreenKind = ManyTexts, notice: List<Int> = emptyList()) =
+        PostPickerPrompt.textInTheMiddle(ApiClaudeScreen(kind, notice, pieces.toList(), emptyList()), screen)
 
     private fun cut(text: String, first: String, last: String) =
-        PostPickerPrompt.textInTheMiddle(ApiClaudeScreen(ManyTexts, listOf(1), listOf(ApiClaudeLabelled(1, first, last))), screen(text to 1000..1300))
+        PostPickerPrompt.textInTheMiddle(ApiClaudeScreen(ManyTexts, emptyList(), listOf(1), listOf(ApiClaudeLabelled(1, first, last))), screen(text to 1000..1300))
 
     private fun screen(vararg pieces: Pair<String, IntRange>) =
         ScreenText(pieces.map { (text, rows) -> ScreenTextItem(text, rows.first, rows.last) }, height = 2400)
