@@ -8,10 +8,13 @@ import com.costafotiadis.deckard.net.PangramService
 import com.costafotiadis.deckard.net.model.ApiPangramDetection
 import com.costafotiadis.deckard.net.model.ApiPangramTaskRequest
 import com.costafotiadis.deckard.net.model.ApiPangramWindow
+import com.costafotiadis.logging.logDebug
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import retrofit2.HttpException
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -25,6 +28,10 @@ import javax.inject.Singleton
  * successful result via [SlopVerdictMapper]. The whole flow runs on `dispatcherProvider.io` and is
  * wrapped with `attempt {}`, so any network error, failure stage, or timeout surfaces as a
  * [Result.Error] and callers degrade gracefully — including a key that cannot run [PANGRAM_MODEL].
+ *
+ * A task is paid for once it is submitted, so it is not let go of lightly. [poll] rides out requests
+ * that fail on the way, and a [detect] that ends without an answer, given up or cancelled, leaves its
+ * task in [unanswered] for the next one with the same text to pick up.
  */
 @Singleton
 class AiDetectorRepository @Inject constructor(
@@ -35,6 +42,10 @@ class AiDetectorRepository @Inject constructor(
     @Volatile
     private var modelAvailable = false
     private val modelCheck = Mutex()
+
+    /** The last task that was submitted, for as long as Pangram may still have an answer to it. */
+    @Volatile
+    private var unanswered: SubmittedTask? = null
 
     /**
      * Gets everything that does not need the text out of the way while the text is still being found:
@@ -52,22 +63,43 @@ class AiDetectorRepository @Inject constructor(
         return withContext(dispatcherProvider.io) {
             attempt {
                 requireModel()
-                val taskId = pangramService
-                    .createTask(
-                        ApiPangramTaskRequest(
-                            text = text,
-                            model = PANGRAM_MODEL,
-                            publicDashboardLink = true,
-                        ),
-                    )
-                    .taskId
-                val detection = poll(taskId)
+                val detection = answerTo(unanswered?.takeIf { it.text == text } ?: submit(text))
                 when (detection.stage) {
                     STAGE_SUCCESS -> slopVerdictMapper.map(detection)
                     else -> error("Pangram detection ${detection.stage}: ${detection.headline}")
                 }
             }
         }
+    }
+
+    private suspend fun submit(text: String): SubmittedTask {
+        val request = ApiPangramTaskRequest(text = text, model = PANGRAM_MODEL, publicDashboardLink = true)
+        return SubmittedTask(text, pangramService.createTask(request).taskId).also { unanswered = it }
+    }
+
+    /**
+     * Waits for the answer to [task], and forgets the task once there is nothing left to wait for: it
+     * was answered, or Pangram does not know it. One that Pangram only ever stalls on is given a second
+     * chance and no third, or its text could never be judged again. Being offline is not held against it.
+     */
+    private suspend fun answerTo(task: SubmittedTask): ApiPangramDetection {
+        val detection = try {
+            poll(task.id)
+        } catch (failure: HttpException) {
+            if (failure.isPassing) stalled(task) else forget(task)
+            throw failure
+        }
+        if (detection == null) stalled(task) else forget(task)
+        return detection ?: error("Pangram detection timed out after $MAX_POLL_ATTEMPTS polls")
+    }
+
+    private fun stalled(task: SubmittedTask) {
+        if (task.hasStalled) forget(task)
+        task.hasStalled = true
+    }
+
+    private fun forget(task: SubmittedTask) {
+        if (unanswered === task) unanswered = null
     }
 
     /**
@@ -139,16 +171,34 @@ class AiDetectorRepository @Inject constructor(
         val human: Double,
     )
 
-    private suspend fun poll(taskId: String): ApiPangramDetection {
+    /**
+     * Asks for the task until it has reached a terminal stage, or returns null when it takes too long.
+     * A request that fails in a way that may pass is asked again after a pause that doubles each time,
+     * and only [MAX_FAILURES_IN_A_ROW] of them end the wait.
+     */
+    private suspend fun poll(taskId: String): ApiPangramDetection? {
+        var failures = 0
         repeat(MAX_POLL_ATTEMPTS) {
-            val detection = pangramService.getTask(taskId)
-            if (detection.stage == STAGE_SUCCESS || detection.stage == STAGE_FAILED) {
-                return detection
+            try {
+                val detection = pangramService.getTask(taskId)
+                if (detection.stage == STAGE_SUCCESS || detection.stage == STAGE_FAILED) return detection
+                failures = 0
+                delay(POLL_INTERVAL_MS)
+            } catch (failure: Exception) {
+                if (!failure.isPassing || ++failures == MAX_FAILURES_IN_A_ROW) throw failure
+                logDebug { "asking for the verdict failed $failures times in a row: $failure" }
+                delay(FIRST_RETRY_DELAY_MS shl (failures - 1))
             }
-            delay(POLL_INTERVAL_MS)
         }
-        error("Pangram detection timed out after $MAX_POLL_ATTEMPTS polls")
+        return null
     }
+
+    /** Whether the same request may well work a moment later. */
+    private val Exception.isPassing: Boolean
+        get() = this is IOException || (this is HttpException && (code() in PASSING_CODES || code() >= 500))
+
+    /** [hasStalled] is whether a wait for it has already ended without Pangram saying how it went. */
+    private class SubmittedTask(val text: String, val id: String, @Volatile var hasStalled: Boolean = false)
 
     private companion object {
         /**
@@ -163,6 +213,13 @@ class AiDetectorRepository @Inject constructor(
         /** With the round trip on top this stays under the five requests a second Pangram allows. */
         const val POLL_INTERVAL_MS = 100L
         const val MAX_POLL_ATTEMPTS = 250
+
+        /** With the pauses in between that is at least seven and a half seconds of nothing but failures. */
+        const val MAX_FAILURES_IN_A_ROW = 5
+        const val FIRST_RETRY_DELAY_MS = 500L
+
+        /** Request timeout and too many requests: the two 4xx that are about the moment. */
+        val PASSING_CODES = setOf(408, 429)
         const val MOCK_AI = "ai"
         const val MOCK_ASSISTED = "assisted"
         const val MOCK_HUMAN = "human"

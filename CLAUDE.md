@@ -366,6 +366,11 @@ they name an effect, they are not something he says, so they never go through `D
   rather than with an opaque HTTP error mid-detection. `SlopDetectionContractTest`'s fixtures are
   real pangram-4 payloads and assert `version` 4.0; `AiDetectorRepositoryTest` asserts the request
   carries the model at all, which is the regression nothing else would catch.
+- **A submitted check is paid for, so it is not dropped lightly.** A poll that fails in a way that may
+  pass (no connection, 408, 429, 5xx) is asked again with a growing pause, up to five in a row. A
+  check that ends without an answer, or is cancelled by the next double tap, stays in `unanswered`,
+  and the next check of the same text picks it up instead of submitting it again. That lasts as long
+  as the process does.
 - **Seeing a verdict without spending a Pangram call** (Pangram bills ~5¢ per 100 words):
   `./gradlew :app:installDebug -PmockVerdict=ai|assisted|human|mixed` stamps a canned verdict
   instead of calling out. The property lands in `BuildConfig.MOCK_VERDICT` — `off` in `defaultConfig`
