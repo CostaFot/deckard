@@ -15,7 +15,9 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -107,6 +109,7 @@ class DeckardComposeView(
     override fun Content() {
         val s by state.collectAsStateWithLifecycle()
         AppTheme {
+            Spacer(modifier = Modifier.size(EMPTY_WINDOW))
             AnimatedVisibility(
                 visible = s != DeckardState.Hidden,
                 enter = fadeIn(tween(140)) +
@@ -153,3 +156,10 @@ private val MascotOrigin = TransformOrigin(0.08f, 0f)
  * wrap-content, so without it the shadow is clipped square at the window edge.
  */
 private val OVERLAY_SHADOW_ROOM = 14.dp
+
+/**
+ * What is left of the window while he is away. Android never draws a window of no size again, so the
+ * last picture of him would stay on the screen, over every app: a faint one, or all of him if the phone
+ * hung while he was fading.
+ */
+private val EMPTY_WINDOW = 1.dp

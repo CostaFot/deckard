@@ -160,6 +160,10 @@ apksigner sign --alignment-preserved true --v1-signing-enabled false --ks <keyst
 - The overlay window is WRAP_CONTENT, so any shadow drawn outside the content is clipped square at
   the window edge. `DeckardComposeView` pads the root by `OVERLAY_SHADOW_ROOM` to give the mascot's
   and the card's shadows room inside the window; the service's x offset compensates for that padding.
+- **An overlay window must never have no size.** Android stops drawing it, and the last picture drawn
+  stays on the screen, over every app, with nothing to tap it away by. It takes one hang of a tenth of a
+  second while he fades. So `DeckardComposeView` keeps 1 dp of nothing in its window while he is away.
+  `cmd activity freeze` right after the X makes such a hang on purpose.
 - An overlay service has no lifecycle/decor-view callbacks, so the service implements
   `LifecycleOwner` + `ViewModelStoreOwner` + `SavedStateRegistryOwner` itself, drives its own
   `LifecycleRegistry` to RESUMED, and sets the view-tree owners directly on each overlay view — all
