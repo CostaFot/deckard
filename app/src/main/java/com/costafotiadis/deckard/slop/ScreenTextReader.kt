@@ -1,11 +1,11 @@
 package com.costafotiadis.deckard.slop
 
 /**
- * Reads the text currently on screen for the slop detector. Two strategies sit behind this seam,
+ * Reads the post currently on screen for the slop detector. Three strategies sit behind this seam,
  * selected via Hilt qualifiers in [com.costafotiadis.deckard.di.ScreenTextModule]:
- * [OcrContentScreenTextReader] (screenshot + vision isolation, the one the long-press drives) and
- * [OcrScreenTextReader] (screenshot + full transcription, the fallback). Both photograph the
- * screen; the accessibility-tree reader that once sat beside them lives at the `a11y-reader` tag.
+ * [PickedPostScreenTextReader] (the app's own text, with Claude choosing the post out of it) is the
+ * one the double tap drives. [OcrContentScreenTextReader] and [OcrScreenTextReader] photograph the
+ * screen for the on-device model instead, and nothing injects them today.
  */
 interface ScreenTextReader {
 

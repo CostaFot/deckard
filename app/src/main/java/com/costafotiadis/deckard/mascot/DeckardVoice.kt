@@ -32,12 +32,9 @@ object DeckardVoice {
     /** His one line, on the verdict that earns it and on the setup screen's masthead. */
     val CATCHPHRASE: TextResource = TextResource.simple(R.string.voice_catchphrase)
 
-    /**
-     * The looking-at-your-screen line. Squinting is the honest word for a read that stares at a
-     * picture of the screen for a few seconds, so the wait it implies is the right one.
-     */
+    /** What he says while he reads. */
     fun thinking(how: ReadMethod): TextResource = when (how) {
-        ReadMethod.Screenshot -> TextResource.simple(R.string.voice_thinking_screenshot)
+        ReadMethod.Screen -> TextResource.simple(R.string.voice_thinking_screen)
         ReadMethod.SharedText -> TextResource.simple(R.string.voice_thinking_shared_text)
     }
 
@@ -72,6 +69,11 @@ object DeckardVoice {
         ScreenReadFailure.TranscriptionFailed ->
             TextResource.simple(R.string.voice_transcription_failed)
 
+        ScreenReadFailure.NoClaudeKey -> TextResource.simple(R.string.voice_no_claude_key)
+        ScreenReadFailure.PickerUnreachable ->
+            TextResource.simple(R.string.voice_picker_unreachable)
+
         ScreenReadFailure.NoTextFound -> TextResource.simple(R.string.voice_no_text_found)
+        ScreenReadFailure.NoPostFound -> TextResource.simple(R.string.voice_no_post_found)
     }
 }

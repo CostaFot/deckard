@@ -29,7 +29,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.costafotiadis.common.FlagProvider
 import com.costafotiadis.common.coroutine.DispatcherProvider
 import com.costafotiadis.deckard.R
-import com.costafotiadis.deckard.di.OcrContentScreenText
+import com.costafotiadis.deckard.di.PickedPostScreenText
 import com.costafotiadis.deckard.mascot.DeckardOverlayService.Companion.detectText
 import com.costafotiadis.deckard.shutter.DeckardShutterView
 import com.costafotiadis.deckard.shutter.ShutterEffect
@@ -45,6 +45,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,18 +55,16 @@ import javax.inject.Inject
 
 /**
  * Hosts the floating Deckard mascot in a system overlay window so it lives over every app. Deckard is
- * hidden until summoned by a **long-press** on the [DeckardEdgeHandleView] tab pinned to the left
- * edge; summoning photographs the current screen and has the on-device model isolate the main post
- * out of it (the `@OcrContentScreenText` [ScreenTextReader]), judges whether it's AI-generated
- * "slop" via [DetectSlopUseCase] (backed by [com.costafotiadis.deckard.slop.AiDetectorRepository]),
- * and shows the verdict beneath him until the X dismisses it. The mascot himself takes no tap: he
- * would be in the picture the summon takes.
+ * hidden until summoned by a **double tap** on the [DeckardEdgeHandleView] tab pinned to the left
+ * edge; summoning copies the text out of the app in front and has Claude choose the post in it (the
+ * `@PickedPostScreenText` [ScreenTextReader]), judges whether it's AI-generated "slop" via
+ * [DetectSlopUseCase] (backed by [com.costafotiadis.deckard.slop.AiDetectorRepository]), and shows
+ * the verdict beneath him until the X dismisses it.
  *
  * A summon also puts up a third, untouchable window for the length of the read — the
  * [com.costafotiadis.deckard.shutter.ShutterEffect] the settings screen has chosen — because a read
- * that photographs your screen should say so, and because the vision inference it is covering takes
- * seconds. It goes up inside the reader's own "done with the screen" callback and not before:
- * anything drawn earlier is in the picture.
+ * of your screen should say so. It goes up inside the reader's own "done with the screen" callback
+ * and not before: a reader that photographs the screen would have it in the picture.
  *
  * Text can also be judged **without reading the screen**: [detectText] (driven by the share-sheet
  * [com.costafotiadis.deckard.ui.activity.ShareTextActivity]) feeds already-captured text straight
@@ -87,8 +86,8 @@ class DeckardOverlayService :
     SavedStateRegistryOwner {
 
     @Inject
-    @OcrContentScreenText
-    lateinit var screenshotOcrReader: ScreenTextReader
+    @PickedPostScreenText
+    lateinit var screenTextReader: ScreenTextReader
 
     @Inject
     lateinit var detectSlopUseCase: DetectSlopUseCase
@@ -228,7 +227,7 @@ class DeckardOverlayService :
 
         val handle = DeckardEdgeHandleView(
             context = this,
-            onLongPress = ::summon,
+            onDoubleTap = ::summon,
         ).also(::attachOwners)
         edgeHandleView = handle
         windowManager.addView(handle, handleParams)
@@ -262,7 +261,7 @@ class DeckardOverlayService :
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    /** Show Deckard, read the screen with the screenshot + OCR "pick the post" read, and surface the verdict. */
+    /** Read the post on screen, judge it, and surface the verdict. */
     private fun summon() = runDetecting { readScreenAndJudge() }
 
     /** Show Deckard and judge already-captured [text] (e.g. text shared into the app) — no screen read. */
@@ -325,19 +324,20 @@ class DeckardOverlayService :
 
     /**
      * Read the screen, then judge what comes back. Deckard stays off-screen until the reader reports
-     * it is done with the screen itself: he would otherwise be in the shot the vision model is asked
-     * to read the post out of.
+     * it is done with the screen itself: he would otherwise be part of what it reads.
      */
-    private suspend fun readScreenAndJudge(): DeckardState =
-        when (val result = screenshotOcrReader.read(::onScreenCaptured)) {
+    private suspend fun readScreenAndJudge(): DeckardState = coroutineScope {
+        launch { detectSlopUseCase.prepare() }
+        when (val result = screenTextReader.read(::onScreenCaptured)) {
             is ScreenReadResult.Unavailable -> DeckardState.Unavailable(NoVerdict.CouldNotRead(result.reason))
             is ScreenReadResult.Text -> judge(result.value)
         }
+    }
 
-    /** The screen is ours again: say it was photographed, and put Deckard on it. */
+    /** The screen is ours again: say it was read, and put Deckard on it. */
     private fun onScreenCaptured() {
         openShutter()
-        show(DeckardState.Thinking(ReadMethod.Screenshot))
+        show(DeckardState.Thinking(ReadMethod.Screen))
     }
 
     /**

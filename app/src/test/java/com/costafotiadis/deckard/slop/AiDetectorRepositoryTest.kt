@@ -17,6 +17,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.io.IOException
 
 /**
  * Covers the half of [AiDetectorRepository] that decides *which* detector judges the text. Leaving
@@ -48,6 +49,28 @@ class AiDetectorRepositoryTest {
         assertTrue(result is Result.Success)
         assertEquals("pangram-4", request.captured.model)
         assertTrue(request.captured.publicDashboardLink)
+    }
+
+    @Test
+    fun `preparing sends no text and saves detect the model check`() = runTest {
+        givenKeyWith("pangram-4")
+        coEvery { pangramService.createTask(any()) } returns ApiPangramTaskCreated(TASK_ID)
+        coEvery { pangramService.getTask(TASK_ID) } returns SUCCESS
+
+        repository.prepare()
+        coVerify(exactly = 0) { pangramService.createTask(any()) }
+        repository.detect("a passage to judge")
+
+        coVerify(exactly = 1) { pangramService.getModels() }
+    }
+
+    @Test
+    fun `a failed preparation is left for detect to run into`() = runTest {
+        coEvery { pangramService.getModels() } throws IOException("offline")
+
+        repository.prepare()
+
+        assertTrue(repository.detect("a passage to judge") is Result.Error)
     }
 
     @Test

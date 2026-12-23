@@ -11,19 +11,16 @@ Android 11+. Not on Play, so you build it yourself.
 
 ## What you need
 
-A Pangram API key. The judging is Pangram's — put the key in `local.properties` as
-`AI_DETECTOR_API_KEY`, or export it as an environment variable of the same name. Without one
-Deckard reads the screen fine and then falls over at the network.
+Two API keys, in `local.properties` or exported as environment variables of the same name:
+
+- `ANTHROPIC_API_KEY`. Claude Haiku finds the post among everything else on the screen.
+- `AI_DETECTOR_API_KEY`. Pangram judges it.
 
 Two permissions, both granted from the setup screen: draw over other apps, and the accessibility
 service that does the reading. He will not start without them.
 
 <!-- shot: MainActivity with both permissions granted, emulator on API 37, cropped below the summoning section -->
 <img src="assets/screenshots/setup.png" width="340" alt="what he needs before he will get out of bed">
-
-Optionally an on-device model — a `.litertlm` Gemma build, 2.4–3.5GB, run through LiteRT-LM. Only
-the screenshot path uses it. Without one that gesture says he has no brain yet and the rest carries
-on as normal.
 
 ## Install
 
@@ -33,20 +30,6 @@ on as normal.
 
 Open the app, work through the setup screen, then hit Start Deckard. A thin tab appears on the left
 edge and stays there.
-
-To feed him a model:
-
-```bash
-PKG=com.costafotiadis.deckard.debug
-adb shell mkdir -p /sdcard/Android/data/$PKG/files/models/
-adb push gemma.litertlm /sdcard/Android/data/$PKG/files/models/gemma.litertlm
-```
-
-He loads the first `.litertlm` he finds there, once per process — force-stop the app after pushing a
-new one. Until you do, the long-press says so and the swipe carries on working:
-
-<!-- shot: long-press on the edge tab with no .litertlm pushed, cropped to the bubble -->
-<img src="assets/screenshots/no-model.png" width="560" alt="No eyes for pictures yet. Swipe instead; that read needs no model.">
 
 Pangram bills about 5¢ per 100 words, so for poking around there is a flag that stamps a canned
 verdict instead of calling out:
@@ -59,10 +42,8 @@ verdict instead of calling out:
 
 | Do | He |
 |---|---|
-| Swipe right, off the left-edge tab | reads the screen through the accessibility tree and judges it — instant, no model |
-| Long-press the tab | screenshots the screen and has the on-device model pick the post out of it first — slower, needs the model |
+| Double tap the left-edge tab | finds the post in the middle of the screen and judges it, all of it, even when the feed cuts it short |
 | Share text to Deckard from any app | judges what you shared |
-| Tap him | reads again |
 | Tap the X | sends him away |
 
 The verdict is three ways rather than two: **AI**, **assisted** or **human**, with the human share,
@@ -76,11 +57,7 @@ wrote and a model tidied up is neither of the other two, and calling it either i
 
 Under 50 words he will not guess. That is Pangram's own floor.
 
-The fast path knows LinkedIn and X properly and reads the post you have centred, so scroll the thing
-you are asking about into the middle of the screen. Everywhere else it takes the whole visible
-screen — nav bars, engagement counts and all — and the verdict is only as good as that. The
-screenshot path does not have this problem, since the model picks the post out itself, but it costs
-a few seconds and a 3GB file.
+He judges the post in the middle of the screen, so scroll the one you are asking about there.
 
-Reading the screen happens on the device. The text it read does not — that goes to Pangram over the
-network, which is the one thing here that leaves the phone.
+Nothing is read until you ask. Then the first 160 characters of each piece of text on the screen go
+to Claude, and the whole post goes to Pangram. What you are typing is never read.

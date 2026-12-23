@@ -23,17 +23,18 @@ import com.costafotiadis.deckard.R
 import com.costafotiadis.design.theme.AppTheme
 
 /**
- * A slim, always-present tab pinned to the left edge. A **long-press** on it (with a haptic tick)
- * summons Deckard via [onLongPress]: the screenshot + OCR "pick the post" read.
+ * A slim, always-present tab pinned to the left edge. A **double tap** on it (with a haptic tick)
+ * summons Deckard via [onDoubleTap] to judge the post in the middle of the screen.
  *
- * The tab no longer claims its patch of the edge from the system back gesture: a hold never moves,
- * so the gesture navigation has nothing to take, and a swipe across the tab is the app's back
- * gesture like anywhere else on the edge.
+ * The gesture is on the tab and not on the post because Android gives an overlay no way to notice a
+ * tap in the app beneath without also taking it away from that app. The tab does not claim its patch
+ * of the edge from the system back gesture: a tap never moves, so gesture navigation has nothing to
+ * take, and a swipe across the tab is the app's back gesture like anywhere else on the edge.
  */
 @SuppressLint("ViewConstructor")
 class DeckardEdgeHandleView(
     context: Context,
-    private val onLongPress: () -> Unit,
+    private val onDoubleTap: () -> Unit,
 ) : AbstractComposeView(context) {
 
     init {
@@ -50,15 +51,15 @@ class DeckardEdgeHandleView(
                     .height(140.dp)
                     .pointerInput(Unit) {
                         detectTapGestures(
-                            onLongPress = {
-                                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                                onLongPress()
+                            onDoubleTap = {
+                                view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                                onDoubleTap()
                             },
                         )
                     },
                 contentAlignment = Alignment.CenterStart,
             ) {
-                // the visible nub; the whole 36dp-wide box is the hold target
+                // the visible nub; the whole 36dp-wide box is the tap target
                 Box(
                     modifier = Modifier
                         .padding(start = 2.dp)

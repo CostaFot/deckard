@@ -45,7 +45,7 @@ import com.costafotiadis.textresource.asString
 import kotlinx.coroutines.delay
 
 /**
- * The things about Deckard you get to decide. One section today — how he announces the photograph
+ * The things about Deckard you get to decide. One section today — how he announces a read
  * — and it is a list of sections so that the second one costs a section and nothing else.
  *
  * It is its own destination rather than the foot of the setup screen because the two are different

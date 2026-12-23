@@ -3,6 +3,7 @@ package com.costafotiadis.deckard.di
 import android.content.Context
 import com.costafotiadis.common.FlagProvider
 import com.costafotiadis.deckard.BuildConfig
+import com.costafotiadis.deckard.net.AnthropicService
 import com.costafotiadis.deckard.net.PangramService
 import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
 import dagger.Module
@@ -19,10 +20,13 @@ import retrofit2.Retrofit
 import javax.inject.Singleton
 
 /**
- * Pangram's auth header. Shared so the logging interceptor redacts the header the auth interceptor
- * actually sends: two separate literals would drift and the key would go back into logcat.
+ * The auth header, which Pangram and Claude happen to spell the same way. Shared so the logging
+ * interceptor redacts the header the auth interceptors actually send: separate literals would drift
+ * and the keys would go back into logcat.
  */
 private const val API_KEY_HEADER = "x-api-key"
+private const val ANTHROPIC_VERSION_HEADER = "anthropic-version"
+private const val ANTHROPIC_VERSION = "2026-10-21"
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -92,4 +96,29 @@ object NetworkModule {
     fun providesPangramService(
         retrofit: Retrofit,
     ): PangramService = retrofit.create(PangramService::class.java)
+
+    /** On a client of its own: the shared one puts Pangram's key on every request it sends. */
+    @Provides
+    @Singleton
+    fun providesAnthropicService(
+        httpLoggingInterceptor: HttpLoggingInterceptor,
+        json: Json,
+    ): AnthropicService {
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val request = chain.request().newBuilder()
+                    .addHeader(API_KEY_HEADER, BuildConfig.ANTHROPIC_API_KEY)
+                    .addHeader(ANTHROPIC_VERSION_HEADER, ANTHROPIC_VERSION)
+                    .build()
+                chain.proceed(request)
+            }
+            .addInterceptor(httpLoggingInterceptor)
+            .build()
+        return Retrofit.Builder()
+            .baseUrl("https://api.anthropic.com/")
+            .client(client)
+            .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+            .build()
+            .create(AnthropicService::class.java)
+    }
 }

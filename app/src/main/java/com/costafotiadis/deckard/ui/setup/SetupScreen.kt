@@ -127,8 +127,8 @@ internal fun SetupScreen(onOpenSettings: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionLabel(text = stringResource(R.string.setup_section_summoning_him))
                 Gesture(
-                    gesture = stringResource(R.string.setup_gesture_hold_title),
-                    detail = stringResource(R.string.setup_gesture_hold_detail),
+                    gesture = stringResource(R.string.setup_gesture_double_tap_title),
+                    detail = stringResource(R.string.setup_gesture_double_tap_detail),
                 )
             }
 

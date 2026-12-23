@@ -21,6 +21,9 @@ class DetectSlopUseCase @Inject constructor(
     private val aiDetectorRepository: AiDetectorRepository,
     private val dispatcherProvider: DispatcherProvider,
 ) {
+    /** Call it while the text is still being read, so [invoke] has less left to wait for. */
+    suspend fun prepare() = aiDetectorRepository.prepare()
+
     suspend operator fun invoke(text: String): SlopCheck =
         withContext(dispatcherProvider.io) {
             logDebug { text }

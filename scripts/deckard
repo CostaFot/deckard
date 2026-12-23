@@ -12,7 +12,7 @@
 #   scripts/deckard install [ai|assisted|human|mixed]   build, install, grant, wait
 #   scripts/deckard grant                               re-grant and wait for the bind
 #   scripts/deckard start | stop                        the overlay service, via the setup screen
-#   scripts/deckard summon                              hold the tab: screenshot OCR read
+#   scripts/deckard summon                              double tap the tab: judge the post on screen
 #   scripts/deckard effect [name]                       pick the shutter effect (no name lists them)
 #   scripts/deckard shutter [package]                   play it over an app, no model needed
 #   scripts/deckard dismiss                             send him away
@@ -31,7 +31,7 @@ readonly EFFECTS=("Nothing at all" "Crop marks" "Edge bloom" "Travelling highlig
 # into it; the mark is a line only the settings screen says, which is what tells
 # the two apart — the door's own title is on both.
 readonly SETTINGS_DOOR="What you can change"
-readonly SETTINGS_MARK="WHEN HE TAKES THE PICTURE"
+readonly SETTINGS_MARK="WHEN HE READS THE SCREEN"
 readonly SETUP_MARK="WHAT HE NEEDS"
 readonly SHUTTER_ACTION=com.costafotiadis.deckard.action.PREVIEW_SHUTTER
 judgments_before=0
@@ -148,9 +148,10 @@ edge_tab_xy() {
 
 cmd_grant() {
     require_device
-    adb shell appops set "$PKG" SYSTEM_ALERT_WINDOW allow
+    # Some phones (OPPO, for one) refuse this from adb; there it has to be switched on by hand.
+    adb shell appops set "$PKG" SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1 || echo "could not allow drawing over apps from here; check it is on in Settings"
     # Without this, Enhanced Confirmation Mode reverts the a11y write a second later.
-    adb shell appops set "$PKG" ACCESS_RESTRICTED_SETTINGS allow
+    adb shell appops set "$PKG" ACCESS_RESTRICTED_SETTINGS allow >/dev/null 2>&1 || true
     # And the service has to be enabled while the app is running: a force-stop,
     # or enabling before first launch, drops it straight back to null.
     open_setup
@@ -204,7 +205,7 @@ cmd_summon() {
     cmd_dismiss                      # else the read can catch his own bubble
     read -r x y < <(edge_tab_xy)
     judgments_before=$(judgments)
-    adb shell input swipe "$x" "$y" "$x" "$y" 1200   # a hold that never moves
+    adb shell "input tap $x $y; input tap $x $y"   # one shell, or the gap is too long for a double tap
     wait_for 90 "a verdict (is the accessibility service bound?)" judged
     adb shell sleep 1 >/dev/null   # let the card compose before anyone screenshots it
     adb logcat -d | grep 'slop: judging' | tail -1 | sed 's/.*D //'

@@ -6,9 +6,9 @@
 ## What this is
 
 **deckard** — an Android **AI-slop detector**. A floating "Deckard" mascot lives in a system
-overlay over every app; summoning it reads the text on the current screen and (eventually) judges
-whether that content is AI-generated "slop". Screen reading is on-device: a screenshot is
-transcribed by Gemma via LiteRT-LM (OCR).
+overlay over every app; summoning it finds the post on the current screen and has Pangram judge
+whether it is AI-generated "slop". The text comes from the app in front through the accessibility
+service, Claude Haiku says which of it is the post, and the post goes to Pangram.
 
 The UI is Jetpack Compose, but it's rendered into `WindowManager` overlay windows from a plain
 `Service` (and driven by an `AccessibilityService`), **not** a normal Activity — the only Activity
@@ -65,19 +65,19 @@ what fails when one is missing.
 
 **`scripts/deckard` drives the debug build on a connected device** and is the fast way to see a
 change working: `install [ai|assisted|human|mixed]` (build, install, re-grant, wait for the
-accessibility service to bind), `grant`, `start` / `stop` / `dismiss`, `summon` (a hold on the
-tab), `effect [name]` / `shutter [package]` (pick and fire the screenshot effect — see *The shutter*
+accessibility service to bind), `grant`, `start` / `stop` / `dismiss`, `summon` (a double tap on
+the tab), `effect [name]` / `shutter [package]` (pick and fire the screenshot effect — see *The shutter*
 below), `shot`, `log`. It is *On a device* below, automated — including both traps that make the
 accessibility setting silently revert, and the rebind after every reinstall. Every wait polls for
 the state it wants rather than sleeping a guessed number of seconds.
 
 To use it after install, open the app and work through `MainActivity`'s setup screen: enable the
-accessibility service (it takes the screenshot), grant draw-over-apps, then start Deckard. A
-**long-press** on the left-edge tab summons the mascot: a screenshot, and the on-device model
-isolates the main post out of it.
+accessibility service (it reads the screen's text), grant draw-over-apps, then start Deckard. A
+**double tap** on the left-edge tab summons the mascot, who judges the post in the middle of the
+screen. Finding the post needs `ANTHROPIC_API_KEY` and judging it needs `AI_DETECTOR_API_KEY`, both
+from `local.properties` or the environment; without the first he says he has no Claude key.
 
-The on-device LLM is required for the read, but optional to
-*launch*: with no model present, summoning Deckard reports it has no eyes yet. To enable it,
+The on-device LLM is only used by the OCR readers, which nothing injects today. To give them a model,
 `adb push` a `.litertlm` into `/sdcard/Android/data/<applicationId>/files/models/` (≈2.4–3.5 GB; the
 `LlmEngine` loads the first `.litertlm` it finds there). For the **debug** build `<applicationId>`
 is
@@ -104,9 +104,12 @@ adb shell "settings put secure enabled_accessibility_services $SVC"
 adb shell "settings put secure accessibility_enabled 1"
 ```
 
-Two traps, both of which make the setting **silently revert to `null`** on Android 14+ (verified
-on API 37):
+Three traps, the last two of which make the setting **silently revert to `null`** on Android 14+
+(verified on API 37):
 
+- Some phones refuse `appops set` from adb altogether (an OPPO on Android 15 did, with
+  `MANAGE_APP_OPS_MODES`). The accessibility setting still took; drawing over apps had to be switched
+  on by hand, once.
 - Without `ACCESS_RESTRICTED_SETTINGS allow`, Enhanced Confirmation Mode reverts the write within
   a second or two. `adb shell dumpsys accessibility | grep "Bound services"` is the real check —
   `settings get` can still read back the value it is about to lose.
@@ -133,14 +136,14 @@ it off/on by re-running the `settings put` lines. Then open the app → **Start 
   `LifecycleOwner` + `ViewModelStoreOwner` + `SavedStateRegistryOwner` itself, drives its own
   `LifecycleRegistry` to RESUMED, and sets the view-tree owners directly on each overlay view — all
   required for Compose to compose and recompose.
-- The edge tab (`mascot/DeckardEdgeHandleView.kt`) carries **one gesture**: a **long-press** (with
-  a haptic tick) summons via the screenshot OCR read (`@OcrContentScreenText`), through
-  `summon()` → `readScreenAndJudge()`. It no longer declares `setSystemGestureExclusionRects`: a
-  hold never moves, so the Android 10+ back gesture has nothing to take, and a swipe on the tab is
-  the app's back gesture like anywhere else on the edge. The mascot himself takes no tap — he
-  would be in the picture a summon takes.
+- The edge tab (`mascot/DeckardEdgeHandleView.kt`) carries **one gesture**: a **double tap** (with a
+  haptic tick) summons through `summon()` → `readScreenAndJudge()`. It is on the tab and not on the
+  post because Android gives an overlay no way to notice a tap in the app beneath without taking it
+  away from that app. It declares no `setSystemGestureExclusionRects`: a tap never moves, so the
+  back gesture has nothing to take, and a swipe on the tab is the app's back gesture like anywhere
+  else on the edge.
 - Requires the draw-over-apps permission (checked in `onCreate`) and the accessibility service
-  (for the screenshot). Started/stopped from `MainActivity`'s setup screen.
+  (for the text). Started/stopped from `MainActivity`'s setup screen.
 
 ### The Activity's two screens — `ui/`
 
@@ -173,13 +176,12 @@ settings screen is meant to grow a section at a time.
 
 ### The shutter — `shutter/`
 
-A read that photographs your screen says so, and every summon photographs it, so every summon
-says so. (Shared text — `ShareTextActivity` — reads no screen and stays silent.)
+A read of your screen says so, and every summon reads it, so every summon says so. (Shared text — `ShareTextActivity` — reads no screen and stays silent.)
 
-- **The constraint that shapes it**: the effect must not be in the screenshot, which is of the whole
-  display, overlay windows included. So the window goes up inside `ScreenTextReader.read`'s
+- **The constraint that shapes it**: the effect must not be in the screenshot an OCR reader takes,
+  which is of the whole display, overlay windows included. So the window goes up inside `ScreenTextReader.read`'s
   `onScreenCaptured` callback and never a moment earlier — the same seam `show(Thinking)` hangs off
-  (see `a7613cc`). Ordering: long-press, haptic, shutter, effect + Deckard, inference, verdict.
+  (see `a7613cc`). Ordering: double tap, haptic, capture, effect + Deckard, picking, verdict.
 - **The seam** — `ShutterPainter` is a painter over a rectangle: the size, where it is in the run
   (`ShutterFrame`), and one ink. Knowing nothing else is what lets the same code draw full-screen
   over another app and miniature in the settings screen's picker. `ShutterFrame.scale` is 1 at full
@@ -290,32 +292,36 @@ they name an effect, they are not something he says, so they never go through `D
 
 ### Screen reading — `slop/` + `accessibility/`
 
-- `slop/ScreenTextReader` is the seam (returns `slop/ScreenReadResult`). Two impls behind Hilt
-  qualifiers in `di/ScreenTextModule.kt`, both over one screenshot path (they share `ocrRead()`):
-    - **`OcrContentScreenTextReader`** (`@OcrContentScreenText`, **in use**): grabs a screenshot
-      via `accessibility/ScreenshotCapturer` and asks the `llm/VisionModel` to **isolate
-      the single main post verbatim** out of it (`OcrPrompt.extractMainContent()`) — content
-      isolation at the vision step, no per-app knowledge needed. The verbatim rule is load-bearing:
-      if the model rewrote the text it'd bias Pangram toward "AI". Slow (a vision inference per
-      summon) and hard-requires a loaded model. The readers see only the two-member
-      `VisionModel` interface (`isReady`, `read(jpeg, prompt)`); `di/VisionModelModule` binds it
-      to `LlmEngine`, so a second model (COS-259) is a binding change and `ocrRead()` has a unit
-      test with a fake model (`OcrScreenTextReaderTest`).
-    - **`OcrScreenTextReader`** (`@OcrScreenText`, fallback): same screenshot, but the prompt
-      (`OcrPrompt.transcribe()`) dumps **all** the readable text rather than isolating one post. A
-      screenshot is the visible viewport only, so it captures just what the user sees. Nothing
-      injects it today; swap it in by flipping the qualifier in the service.
-- `accessibility/DeckardAccessibilityService` exists for one call only an `AccessibilityService`
-  can make, `takeScreenshot`, and registers `ScreenshotCapturer`'s handler for it (JPEG,
-  downscaled). It reads no window content and listens to no events, and
-  `accessibility_service_config.xml` declares only `canTakeScreenshot`. The user must enable it
-  under Settings → Accessibility; capture stays on-device.
-- **The accessibility-tree reader is gone** (COS-249, 2026-09-14). It read the foreground app's
-  a11y tree through per-app extractors (LinkedIn, X, a generic viewport walk) — fast and free, but
-  every app was a fresh reverse-engineering job against a tree that changes when the app ships, and
-  a wrong read hands the detector chrome, which is worse than no read. The last commit that has it
-  is tagged **`a11y-reader`**, kept for the post (COS-225). Do not bring it back; do not add a
-  per-app extractor. If a screen reads badly, it is the OCR prompt's problem, not a per-app one.
+- `slop/ScreenTextReader` is the seam (returns `slop/ScreenReadResult`), with its impls behind Hilt
+  qualifiers in `di/ScreenTextModule.kt`.
+- **`PickedPostScreenTextReader`** (`@PickedPostScreenText`, **in use**) is three steps, and which one
+  does what is the design:
+    1. `DeckardAccessibilityService` copies **every** piece of text the front app window exposes
+       (`accessibility/ScreenText.kt`; about 115 ms on LinkedIn). It knows nothing about any app. For
+       each node it keeps the longer of `text` and `contentDescription`, which is what gets a
+       **collapsed LinkedIn post whole**: the node draws "… more" and describes all of it. Password
+       and editable fields are never read.
+    2. `slop/ClaudePostPicker` sends Claude Haiku a numbered list with only the **first 160
+       characters** of each piece (`PostPickerPrompt`), and gets back the numbers of the pieces that
+       are post text, held to a JSON schema. Claude never writes the text back, so nothing can be
+       reworded on the way to Pangram, which would bias it toward "AI".
+    3. **The app, not Claude, chooses** the post covering the middle of the screen, from where the
+       pieces sit. Thinking is off for speed, and with it off Haiku cannot also pair posts with
+       authors or judge positions: that prompt got 16 of 39 runs right through the API. The one
+       question it is asked now gets 19 of 21 LinkedIn screens, in 0.8 s. **Test a prompt change
+       through the API with thinking off**; the same prompt through Claude Code looked fine.
+- `DetectSlopUseCase.prepare()` runs Pangram's model check and opens the connection while Claude is
+  still answering, which is worth about 0.8 s on the first check.
+- `AnthropicService` has an OkHttp client of its own. The shared one puts Pangram's key on every
+  request, in the same `x-api-key` header Claude uses.
+- **Do not add a per-app extractor.** The first accessibility reader was built on them (LinkedIn, X, a
+  generic walk) and was retired for it (COS-249, 2026-09-14; tag **`a11y-reader`**, kept for COS-225):
+  every app was a fresh reverse-engineering job, and a wrong read hands the detector chrome. Reading
+  the tree came back on 2026-12-23 with Claude doing the part those rules did badly (COS-451). If a
+  screen reads badly, it is the prompt's problem.
+- **`OcrContentScreenTextReader`** and **`OcrScreenTextReader`** photograph the screen and have the
+  on-device `llm/VisionModel` isolate the post, or transcribe everything. Slow, hard-require a loaded
+  model, see only what is drawn, and nothing injects them. `di/VisionModelModule` binds the model.
 
 ### Slop detection — `slop/AiDetectorRepository.kt`
 
@@ -405,9 +411,9 @@ bodies.
 ## Where it stands
 
 The pivot + rename are done and the build is green (`:app:compileDebugKotlin`,
-`:app:testDebugUnitTest`, `:app:lintDebug`). End to end today: summon Deckard (a long-press on
-the edge tab) → **screenshot OCR content-isolation** (announced with the chosen `shutter/` effect)
-→ **Pangram detection** → the bubble shows the verdict as a **report card**
+`:app:testDebugUnitTest`, `:app:lintDebug`). End to end today: summon Deckard (a double tap on
+the edge tab) → **the screen's text** (announced with the chosen `shutter/` effect) → **Claude
+finds the post** → **Pangram detection** → the bubble shows the verdict as a **report card**
 (`mascot/SlopReportCard`).
 
 Done: the API→domain→UI wiring (`AiDetectorRepository` + `DetectSlopUseCase`, base URL/auth in

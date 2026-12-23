@@ -27,8 +27,8 @@ class OcrScreenTextReader @Inject constructor(
 /**
  * Like [OcrScreenTextReader] but asks the model to **isolate the single main post/article** from the
  * screenshot ([OcrPrompt.extractMainContent]) rather than transcribing everything — so the slop
- * detector judges the content, not the surrounding chrome, with no per-app extractor needed. Driven
- * by the long-press on the edge tab.
+ * detector judges the content, not the surrounding chrome, with no per-app extractor needed. Injected
+ * by nothing today; [PickedPostScreenTextReader] took over from it.
  */
 @Singleton
 class OcrContentScreenTextReader @Inject constructor(

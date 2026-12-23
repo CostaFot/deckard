@@ -9,6 +9,8 @@ import com.costafotiadis.deckard.net.model.ApiPangramDetection
 import com.costafotiadis.deckard.net.model.ApiPangramTaskRequest
 import com.costafotiadis.deckard.net.model.ApiPangramWindow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -32,6 +34,18 @@ class AiDetectorRepository @Inject constructor(
 ) {
     @Volatile
     private var modelAvailable = false
+    private val modelCheck = Mutex()
+
+    /**
+     * Gets everything that does not need the text out of the way while the text is still being found:
+     * the model check, and the connection it leaves open for [detect] to use. Asks every time, because
+     * an idle connection is dropped after a few minutes. It sends no text and costs nothing, and a
+     * failure is left for [detect] to run into.
+     */
+    suspend fun prepare() {
+        if (BuildConfig.MOCK_VERDICT in MOCKS) return
+        withContext(dispatcherProvider.io) { attempt { modelCheck.withLock { checkModel() } } }
+    }
 
     suspend fun detect(text: String): Result<Throwable, DomainSlopVerdict> {
         mockedDetection(text)?.let { return Result.Success(slopVerdictMapper.map(it)) }
@@ -64,6 +78,10 @@ class AiDetectorRepository @Inject constructor(
      */
     private suspend fun requireModel() {
         if (modelAvailable) return
+        modelCheck.withLock { if (!modelAvailable) checkModel() }
+    }
+
+    private suspend fun checkModel() {
         val models = pangramService.getModels().models
         check(PANGRAM_MODEL in models) {
             "Pangram key cannot run $PANGRAM_MODEL (it has: ${models.joinToString()})"
@@ -129,7 +147,7 @@ class AiDetectorRepository @Inject constructor(
             }
             delay(POLL_INTERVAL_MS)
         }
-        error("Pangram detection timed out after ${MAX_POLL_ATTEMPTS * POLL_INTERVAL_MS} ms")
+        error("Pangram detection timed out after $MAX_POLL_ATTEMPTS polls")
     }
 
     private companion object {
@@ -141,11 +159,14 @@ class AiDetectorRepository @Inject constructor(
         const val PANGRAM_MODEL = "pangram-4"
         const val STAGE_SUCCESS = "STAGE_SUCCESS"
         const val STAGE_FAILED = "STAGE_FAILED"
-        const val POLL_INTERVAL_MS = 1500L
-        const val MAX_POLL_ATTEMPTS = 40
+
+        /** With the round trip on top this stays under the five requests a second Pangram allows. */
+        const val POLL_INTERVAL_MS = 100L
+        const val MAX_POLL_ATTEMPTS = 250
         const val MOCK_AI = "ai"
         const val MOCK_ASSISTED = "assisted"
         const val MOCK_HUMAN = "human"
         const val MOCK_MIXED = "mixed"
+        val MOCKS = setOf(MOCK_AI, MOCK_ASSISTED, MOCK_HUMAN, MOCK_MIXED)
     }
 }

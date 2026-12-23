@@ -7,13 +7,15 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-// Resolve the AI-detector API key from the environment first (CI / GitHub Actions secret), then fall
-// back to local.properties (gitignored) for local builds.
-val aiDetectorApiKey: String = System.getenv("AI_DETECTOR_API_KEY")?.takeIf { it.isNotBlank() }
-    ?: Properties().apply {
-        val file = rootProject.file("local.properties")
-        if (file.exists()) file.inputStream().use { load(it) }
-    }.getProperty("AI_DETECTOR_API_KEY", "")
+// Resolve an API key from the environment first (CI / GitHub Actions secret), then fall back to
+// local.properties (gitignored) for local builds.
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
+fun apiKey(name: String): String = System.getenv(name)?.takeIf { it.isNotBlank() }
+    ?: localProperties.getProperty(name, "")
 
 // A canned verdict for seeing the report card without spending a Pangram call, e.g.
 // `./gradlew :app:installDebug -PmockVerdict=assisted`. One of ai / assisted / human / mixed; any
@@ -32,7 +34,8 @@ android {
             useSupportLibrary = true
         }
 
-        buildConfigField("String", "AI_DETECTOR_API_KEY", "\"$aiDetectorApiKey\"")
+        buildConfigField("String", "AI_DETECTOR_API_KEY", "\"${apiKey("AI_DETECTOR_API_KEY")}\"")
+        buildConfigField("String", "ANTHROPIC_API_KEY", "\"${apiKey("ANTHROPIC_API_KEY")}\"")
         buildConfigField("String", "MOCK_VERDICT", "\"off\"")
     }
 

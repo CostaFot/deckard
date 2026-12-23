@@ -18,6 +18,15 @@ enum class ScreenReadFailure {
     /** The model was handed a screenshot and produced nothing. */
     TranscriptionFailed,
 
+    /** There is no Claude key, so nothing can tell the post from the rest of the screen. */
+    NoClaudeKey,
+
+    /** Claude was asked which text is the post and did not answer. */
+    PickerUnreachable,
+
     /** The read worked and there was simply no text on the screen. */
     NoTextFound,
+
+    /** There was text, and none of it was a post. */
+    NoPostFound,
 }

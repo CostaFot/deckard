@@ -6,7 +6,7 @@ import com.costafotiadis.deckard.R
 import com.costafotiadis.textresource.TextResource
 
 /**
- * The ways Deckard can say he just photographed your screen, and the one where he doesn't.
+ * The ways Deckard can say he just read your screen, and the one where he doesn't.
  *
  * Four of these exist at once on purpose: an effect drawn over an arbitrary app cannot be judged in
  * a preview or argued about in the abstract, so they are all built and all selectable from the
