@@ -98,18 +98,20 @@ private fun linkedInPost(pieces: List<TextPiece>, middle: Int): RulesPost? {
 }
 
 /**
- * An email open in Gmail is a web page inside the app, and all of that page is the email. In a list
- * of emails each one is an entry. The short pieces are buttons and the names of links.
+ * An email open in Gmail is a web page inside the app, and so is a whole conversation. Who each email in
+ * it is from is not on that page: the app draws that over it, and that is where one email ends and the
+ * next begins. The short pieces are buttons and the names of links.
+ *
+ * A list of emails has nothing to judge: of each it shows who it is from, what about and how it starts.
  */
 private fun gmailPost(pieces: List<TextPiece>, middle: Int): RulesPost? {
-    val email = pieces.filter { it.inPage }.ifEmpty {
-        val row = pieces.rowNearest(middle) ?: return null
-        pieces.filter { it.row === row }
-    }
-    return RulesPost(
-        pieces = email.map { it.text.trim() },
-        text = email.sentences(),
-    )
+    val page = pieces.filter { it.inPage }
+    if (page.isEmpty()) return RulesPost(emptyList(), "").takeIf { pieces.any { it.row?.isPage == false } }
+
+    val drawnOver = pieces.filter { !it.inPage && it.row?.isPage == true }
+    val emails = page.groupBy { piece -> drawnOver.count { it.top <= piece.top } }.values
+    val email = emails.minBy { email -> gap(email.minOf { it.top }, email.maxOf { it.bottom }, middle) }
+    return RulesPost(pieces = email.map { it.text.trim() }, text = email.sentences())
 }
 
 private fun List<TextPiece>.sentences(): String = filter { it.isSentence }.joinToString("\n\n") { it.text.trim() }

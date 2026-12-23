@@ -316,6 +316,9 @@ they name an effect, they are not something he says, so they never go through `D
        What says it is a `ScrollView` is a page and never a list: LinkedIn puts one around the feed
        whenever its bars have made way for it, and with that taken for a list the whole feed was one
        entry. An article there is such a page without a list in it.
+       An email in Gmail is a web page inside the app, and a whole conversation is one such page. Who
+       each email is from is drawn over it by the app, and that tells one email from the next. A list of
+       emails has nothing to judge.
     3. `slop/FindMode`, picked in Settings, says what happens next in those apps. **Rules only** judges
        what the rules found and **never sends anything from them to Claude**, not even a screen the
        rules can make nothing of. **Rules, then Claude** (the default) has Claude take out what the

@@ -276,17 +276,36 @@ class AppRulesTest {
     }
 
     @Test
-    fun `Gmail gives one email out of a list of them`() {
+    fun `Gmail gives the email in the middle of a conversation, all of which is one page`() {
+        fun post(secondTop: Int) = find(
+            GMAIL,
+            node(null, bottom = HEIGHT, type = SCROLL_VIEW, scrolls = true),
+            node("Dana Whitfield", top = 300, bottom = 360, depth = 1),
+            node("to me", top = 360, bottom = 420, depth = 1),
+            node("John Smith", top = secondTop, bottom = secondTop + 60, depth = 1),
+            node("to Dana", top = secondTop + 60, bottom = secondTop + 120, depth = 1),
+            node(null, top = 300, bottom = HEIGHT, type = WEB_PAGE),
+            node("Thanks again for coming in on Tuesday.", top = 450, bottom = 600, depth = 1),
+            node("The next step is a chat with two people.", top = 700, bottom = 800, depth = 1),
+            node("That is good news, and any day suits me.", top = secondTop + 150, bottom = secondTop + 300, depth = 1),
+        )
+
+        assertEquals("Thanks again for coming in on Tuesday.\n\nThe next step is a chat with two people.", post(secondTop = 1900)?.text)
+        assertEquals("That is good news, and any day suits me.", post(secondTop = 1100)?.text)
+    }
+
+    @Test
+    fun `Gmail has nothing to judge in a list of emails, however much one shows`() {
         val post = find(
             GMAIL,
             list(),
             row(900, 1150),
-            words("Dana, Your notes from Tuesday, Thanks again for coming in", 900, 1150),
+            words("Dana, Your notes from Tuesday, $LONG", 900, 1150),
             row(1160, 1400),
             words("Mum, christmas, what time do you land on the 24th", 1160, 1400),
         )
 
-        assertEquals("Mum, christmas, what time do you land on the 24th", post?.text)
+        assertEquals(RulesPost(emptyList(), ""), post)
     }
 
     @Test
@@ -296,6 +315,7 @@ class AppRulesTest {
         assertNull(find("com.example", *feed))
         assertNull(find(REDDIT, *feed))
         assertNull(find(LINKEDIN, words("Somebody wrote this and it is long enough", 300, 2300)))
+        assertNull(find(GMAIL, words("Somebody wrote this and it is long enough", 300, 2300)))
     }
 
     private fun certain(text: String) = RulesPost(listOf(text), text, certain = listOf(text))

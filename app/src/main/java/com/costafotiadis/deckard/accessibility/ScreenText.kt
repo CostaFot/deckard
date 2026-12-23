@@ -77,8 +77,8 @@ internal class TextPiece(
 }
 
 /**
- * One entry of a list that runs down the screen, such as a post in a feed. What scrolls without being a
- * list has a single one, which is all there is on its page ([isPage]): an article, say.
+ * One entry of a list that runs down the screen, such as a post in a feed. A page that is not a list has
+ * a single one, with all there is on it ([isPage]): an article, say.
  */
 internal class ListRow(val top: Int, val bottom: Int, val isPage: Boolean = false)
 
@@ -143,7 +143,7 @@ private class TextReader(private val screen: ScreenNodes) {
         val index = next++
         val node = screen.nodes[index]
         val page = inPage || node.type == WEB_PAGE
-        val rowHere = row ?: ListRow(node.top, node.bottom, isPage = true).takeIf { node.scrolls && node.type == SCROLL_VIEW }
+        val rowHere = row ?: ListRow(node.top, node.bottom, isPage = true).takeIf { node.type == SCROLL_VIEW }
         val entries = if (page) emptyList() else entriesOf(index)
         val runsAcross = entries.isNotEmpty() && entries.maxOf { it.left } >= entries.minOf { it.right }
         val inside = buildList {
