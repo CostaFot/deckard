@@ -15,9 +15,9 @@ import kotlinx.coroutines.flow.StateFlow
 /**
  * The full-screen overlay window the effect is drawn into.
  *
- * It exists only for the length of a run: the service adds it the moment the screenshot is taken —
- * never before, or the effect is in the picture the model is asked to read the post out of — and
- * takes it down when [onFinished] says the release has finished playing.
+ * It exists only for the length of a run: the service adds it the moment the screen has been read —
+ * never before, or a reader that photographs the screen has the effect in the picture — and takes it
+ * down when [onFinished] says the release has finished playing.
  *
  * Untouchable and unreadable by design. The window carries `FLAG_NOT_TOUCHABLE` so it cannot take a
  * gesture from the app underneath, and the view is hidden from accessibility so it can never be the

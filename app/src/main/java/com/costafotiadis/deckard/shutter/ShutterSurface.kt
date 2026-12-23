@@ -24,8 +24,8 @@ private const val RELEASE_MILLIS = 260L
 private const val LOOP_MILLIS = 1600L
 
 /**
- * The longest a run will hold before releasing itself. A vision inference takes seconds, not half a
- * minute, and a full-screen overlay that never leaves is worse than an effect that never plays.
+ * The longest a run will hold before releasing itself. A verdict takes seconds, not half a minute, and
+ * a full-screen overlay that never leaves is worse than an effect that never plays.
  */
 private const val MAX_WORKING_MILLIS = 30_000L
 
@@ -84,7 +84,7 @@ fun ShutterSurface(
 
 /**
  * The same painter on a loop, for the picker: snap, read a moment, release, again. Nothing about it
- * waits on a model, so choosing between the effects costs neither an inference nor a Pangram call.
+ * waits on a verdict, so choosing between the effects costs nothing.
  */
 @Composable
 fun ShutterLoop(

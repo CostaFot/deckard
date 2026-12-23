@@ -18,8 +18,9 @@ with a settings screen and a screen for the API keys behind it.
 
 > History: this started as a custom soft-keyboard (IME) and was pivoted to the slop detector. The
 > keyboard, its predictive-suggestion engine (dictionary + n-gram learning), and the Room DB have
-> been removed. Only the on-device LLM layer (`LlmEngine`) survives from that era, reused for OCR.
-> If you find lingering keyboard references, they're stragglers worth cleaning up.
+> been removed. Its on-device LLM read screenshots for a while and is gone too: what it taught is in
+> `notes/on-device-model.md`. If you find lingering references to either, they're stragglers worth
+> cleaning up.
 
 - applicationId / namespace: `com.costafotiadis.deckard` (debug variant: `.debug`)
 - Build variants: `debug` / `release` only (no product flavors)
@@ -85,17 +86,6 @@ nobody has to paste while trying things out, a **debug** build brings along `AI_
 (Pangram) and `ANTHROPIC_API_KEY` (Claude) from the environment or `local.properties`, and a key that is
 pasted in goes before those. A **release build has no keys in it**, whatever is in `local.properties`:
 whoever holds an APK can read what is built into it.
-
-The on-device LLM is only used by the OCR readers, which nothing injects today. To give them a model,
-`adb push` a `.litertlm` into `/sdcard/Android/data/<applicationId>/files/models/` (≈2.4–3.5 GB; the
-`LlmEngine` loads the first `.litertlm` it finds there). For the **debug** build `<applicationId>`
-is
-`com.costafotiadis.deckard.debug`, so the dir is
-`/sdcard/Android/data/com.costafotiadis.deckard.debug/files/models/` — create it with
-`adb shell mkdir -p` and push to a full filename (a trailing-slash dest fails with "Is a directory"
-if `models/` doesn't exist yet). `LlmEngine` warms up once per process and caches the loaded engine,
-so after pushing a new model `am force-stop` (or reinstall) to reload it. Local `.litertlm` files
-under `model/` are gitignored.
 
 ### On a device
 
@@ -190,8 +180,9 @@ meant to grow a section at a time.
 
 A read of your screen says so, and every summon reads it, so every summon says so. (Shared text — `ShareTextActivity` — reads no screen and stays silent.)
 
-- **The constraint that shapes it**: the effect must not be in the screenshot an OCR reader takes,
-  which is of the whole display, overlay windows included. So the window goes up inside `ScreenTextReader.read`'s
+- **The constraint that shapes it**: the effect must not be in the way of the read. A picture of the
+  display has the overlay windows in it, so a reader that takes one (none does now, COS-455 may) would read
+  the effect along with the post. So the window goes up inside `ScreenTextReader.read`'s
   `onScreenCaptured` callback and never a moment earlier — the same seam `show(Thinking)` hangs off
   (see `a7613cc`). Ordering: double tap, haptic, capture, effect + Deckard, picking, verdict.
 - **The seam** — `ShutterPainter` is a painter over a rectangle: the size, where it is in the run
@@ -202,7 +193,7 @@ A read of your screen says so, and every summon reads it, so every summon says s
 - **Four at once, on purpose** (`ShutterEffect`): `CropMarks`, `Bloom`, `Highlight`, `Stamp`, and
   `None`, because a comparison needs a baseline. All of them are ink (`onSurface`) at some alpha:
   there are no accent roles here and each `StampInk` means one specific verdict, so borrowing one
-  would be a naming lie. Nothing blurs — the vision inference is on the same GPU, and an effect that
+  would be a naming lie. Nothing blurs — a full-screen blur is the heaviest thing to draw, and an effect that
   stutters exactly when it is meant to reassure is a failed effect. `key` is what is persisted, so
   it outlives a renamed constant (`ShutterEffectTest`).
 - **`ShutterSurface`** drives a run: Snap → Working (loops while `running`) → Release →
@@ -222,10 +213,10 @@ A read of your screen says so, and every summon reads it, so every summon says s
   second has opened its own shutter. Each run carries a token and only closes the shutter while it
   still owns it. Get this wrong and a full-screen window is left over every app the user opens.
 - **Trying them** — the picker on the settings screen, with a live miniature per row; tapping a row
-  selects it *and* plays it full-size over the Activity, so a variant costs no model and no Pangram
+  selects it *and* plays it full-size over the Activity, so a variant costs no Claude and no Pangram
   call. Over a real app, which is the only place the edges read correctly,
   `scripts/deckard effect <name>` picks one and `scripts/deckard shutter [package]` fires it: the
-  read that normally triggers one wants the 2.4–3.5GB `.litertlm`, so debug builds carry a
+  read that normally triggers one goes on to both of them, so debug builds carry a
   runtime-registered broadcast receiver that just plays it.
 - **Open**: the ink follows the *device* theme, not the app's. An effect reads over an app whose
   ground matches the device theme and washes out when they diverge — a light-themed phone over a
@@ -376,9 +367,6 @@ right, so it is in plain words.
   hands the detector chrome. Rules came back on 2026-12-23 for the big apps only, at Costa's word,
   because now one that stops matching falls back to Claude, unless **Rules only** is on. Everything
   has to work without them.
-- **`OcrContentScreenTextReader`** and **`OcrScreenTextReader`** photograph the screen and have the
-  on-device `llm/VisionModel` isolate the post, or transcribe everything. Slow, hard-require a loaded
-  model, see only what is drawn, and nothing injects them. `di/VisionModelModule` binds the model.
 
 ### Keys — `keys/`
 
@@ -468,26 +456,6 @@ right, so it is in plain words.
   reason the word and the figure can't contradict each other. The three-part composition bar appears
   only when the text is actually a mixture; under a single-label verdict the stamp already says it.
 
-### LiteRT-LM / on-device GPU (hard-won, easy to get wrong)
-
-`llm/LlmEngine.kt` wraps the LiteRT-LM `Engine`. The non-obvious constraints:
-
-- **GPU needs `<uses-native-library>` in `AndroidManifest.xml`.** The GPU delegate (ML Drift) is
-  OpenCL; on Android 12+ the app can't `dlopen` the vendor `libOpenCL.so` unless declared
-  (`libOpenCL.so`, `libvndksupport.so`, `libcdsprpc.so`, `libedgetpu_litert.so`, all
-  `required="false"`). Without it, GPU init fails with an opaque `INTERNAL` error and silently
-  falls back to CPU (~10× slower). This was the single hardest bug in the project.
-- **Pin `litertlm = "0.11.0"`** — 0.12.0 regressed GPU for these Gemma builds. (0.11.0 matches AI
-  Edge Gallery, the reference app we diffed against.)
-- **Warm-up runs in `@ApplicationCoroutineScope`.** Engine init takes seconds and `engineOrNull()`
-  is non-blocking (returns null until ready), so callers degrade gracefully while it loads instead
-  of
-  blocking.
-- `EngineConfig`: set `maxNumTokens` (KV-cache size), `cacheDir = null` (the GPU weight cache lands
-  next to the model in external storage), and for the multimodal Gemma on GPU set
-  `visionBackend = GPU`, `audioBackend = CPU`. Backend order tried GPU → CPU → NPU (NPU isn't
-  supported by these Gemma `.litertlm` builds).
-
 ## Testing
 
 `CoroutinesTestRule(eager = …)`: `eager = true` (default) → `UnconfinedTestDispatcher` (runs
@@ -501,8 +469,7 @@ bodies.
 
 `logDebug { … }` (`com.costafotiadis.logging`) is the standard logger. It plants Timber's
 `DebugTree` (in `AppInitializer`, debug builds only), so the tag is the calling class's simple name
-(e.g. `LlmEngine`, `DeckardOverlayService`). The native LiteRT runtime logs under `litert` /
-`litert-lm`.
+(e.g. `DetectSlopUseCase`, `DeckardOverlayService`).
 
 ## Where it stands
 
@@ -514,7 +481,7 @@ Claude find the post** → **Pangram detection** → the bubble shows the verdic
 
 Done: the API→domain→UI wiring (`AiDetectorRepository` + `DetectSlopUseCase`, base URL/auth in
 `NetworkModule`), the keys everybody brings themselves (see *Keys* above), the report-card UI, Deckard's
-look (see above), content isolation on the screenshot path, the four screenshot effects and the picker
+look (see above), the four screenshot effects and the picker
 that chooses between them (see *The shutter* above), the settings screen the picker now lives on and the
 Navigation 3 back stack behind it (see *The Activity's three screens* above), and every word the app
 says now living in `strings.xml` behind `:textresource` (see *Copy* above).
@@ -529,7 +496,8 @@ broke `lintDebug` outright), and the per-app language plumbing (`ProdLocaleManag
 module, the `app_language`/`app_region` strings and every `values-en`/`values-en-rAU`/`values-it`
 dir, `locales_config.xml` with the manifest's `localeConfig` and `AppLocalesMetadataHolderService`,
 and the `localeFilters` — activity-lifecycle machinery reading two strings into a `StateFlow`
-nothing ever collected, in a product whose only surface is an overlay with no Activity at all).
+nothing ever collected, in a product whose only surface is an overlay with no Activity at all), and the
+on-device model with the two readers that photographed the screen for it (see `notes/on-device-model.md`).
 
 **What's left is on the board, not in this file.** See below.
 

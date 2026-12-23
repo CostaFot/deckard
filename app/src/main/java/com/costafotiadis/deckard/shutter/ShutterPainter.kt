@@ -16,8 +16,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
  * one specific verdict, so borrowing one here would be a naming lie. The vocabulary is a page being
  * marked up, not a glow.
  *
- * Nothing here blurs. The vision inference this is covering runs on the same GPU, and an effect that
- * stutters exactly when it is meant to reassure is a failed effect.
+ * Nothing here blurs. A blur over the whole screen is the heaviest thing there is to draw, and an effect
+ * that stutters exactly when it is meant to reassure is a failed effect.
  */
 interface ShutterPainter {
     fun DrawScope.paint(frame: ShutterFrame, ink: Color)

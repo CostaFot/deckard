@@ -66,11 +66,6 @@ object DeckardVoice {
         ScreenReadFailure.NoAccessibilityService ->
             TextResource.simple(R.string.voice_no_accessibility_service)
 
-        ScreenReadFailure.ModelNotReady -> TextResource.simple(R.string.voice_model_not_ready)
-        ScreenReadFailure.ScreenshotFailed -> TextResource.simple(R.string.voice_screenshot_failed)
-        ScreenReadFailure.TranscriptionFailed ->
-            TextResource.simple(R.string.voice_transcription_failed)
-
         is ScreenReadFailure.PickerFailed -> letDown(by = AiProvider.Claude, failure.why)
         ScreenReadFailure.NoTextFound -> TextResource.simple(R.string.voice_no_text_found)
         ScreenReadFailure.NoPostFound -> TextResource.simple(R.string.voice_no_post_found)

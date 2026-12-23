@@ -1,8 +1,6 @@
 package com.costafotiadis.deckard.di
 
 import com.costafotiadis.deckard.slop.ClaudePostPicker
-import com.costafotiadis.deckard.slop.OcrContentScreenTextReader
-import com.costafotiadis.deckard.slop.OcrScreenTextReader
 import com.costafotiadis.deckard.slop.PickedPostScreenTextReader
 import com.costafotiadis.deckard.slop.PostPicker
 import com.costafotiadis.deckard.slop.ScreenTextReader
@@ -21,12 +19,4 @@ interface ScreenTextModule {
     @Binds
     @PickedPostScreenText
     fun bindsPickedPostScreenTextReader(impl: PickedPostScreenTextReader): ScreenTextReader
-
-    @Binds
-    @OcrScreenText
-    fun bindsOcrScreenTextReader(impl: OcrScreenTextReader): ScreenTextReader
-
-    @Binds
-    @OcrContentScreenText
-    fun bindsOcrContentScreenTextReader(impl: OcrContentScreenTextReader): ScreenTextReader
 }

@@ -143,8 +143,8 @@ fun DeckardBubble(text: String, modifier: Modifier = Modifier) {
 }
 
 /**
- * The looking-at-your-screen state. The screenshot-OCR read takes seconds, so this needs to show
- * progress rather than a frozen "…".
+ * The looking-at-your-screen state. A verdict takes seconds, so this needs to show progress rather
+ * than a frozen "…".
  */
 @Composable
 fun DeckardThinkingBubble(text: String, modifier: Modifier = Modifier) {
@@ -226,9 +226,6 @@ private fun DeckardSetbackPreview() {
     )
     val couldNotRead = listOf(
         ScreenReadFailure.NoAccessibilityService,
-        ScreenReadFailure.ModelNotReady,
-        ScreenReadFailure.ScreenshotFailed,
-        ScreenReadFailure.TranscriptionFailed,
         ScreenReadFailure.NoTextFound,
         ScreenReadFailure.NoPostFound,
     ) + letDown.map { ScreenReadFailure.PickerFailed(it) }

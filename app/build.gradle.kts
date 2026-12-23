@@ -112,10 +112,6 @@ dependencies {
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.androidx.lifecycle.viewmodel.navigation3)
 
-
-    // on-device LLM inference
-    implementation(libs.litertlm.android)
-
     // networking
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp.logging)

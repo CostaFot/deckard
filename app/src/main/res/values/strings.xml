@@ -19,9 +19,6 @@
     <string name="voice_nothing_shared">You\'ve brought me nothing to read.</string>
     <string name="voice_needs_overlay_permission">Let me draw over other apps first.</string>
     <string name="voice_no_accessibility_service">You haven\'t let me read the screen yet. Until you do, I\'m decoration.</string>
-    <string name="voice_model_not_ready">No eyes yet. Put a model in my pocket and ask again.</string>
-    <string name="voice_screenshot_failed">I reached for the screen and came back holding nothing.</string>
-    <string name="voice_transcription_failed">I stared at it a good while and made nothing of it.</string>
     <string name="voice_no_text_found">Not a word on this screen. Nothing to weigh.</string>
     <string name="voice_no_post_found">Plenty of words here. None of them a post.</string>
     <string name="voice_no_claude_key">I need a Claude key to tell the post from the furniture. Give me one in the app.</string>
