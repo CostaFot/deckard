@@ -53,16 +53,19 @@ android {
             buildConfigField("String", "ANTHROPIC_API_KEY", "\"${apiKey("ANTHROPIC_API_KEY")}\"")
             buildConfigField("String", "MOCK_VERDICT", "\"$mockVerdict\"")
         }
+        // Comes out unsigned. With the debug key on it, a release could get out that can never be updated.
         val release by getting {
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debug")
             resValue("string", "app_name", "Deckard")
         }
     }
+
+    // A list of the app's libraries that only Google can read. F-Droid turns down an APK with it.
+    dependenciesInfo.includeInApk = false
 
     packaging {
         resources {
@@ -111,10 +114,6 @@ dependencies {
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.androidx.lifecycle.viewmodel.navigation3)
-
-
-    // on-device LLM inference
-    implementation(libs.litertlm.android)
 
     // networking
     implementation(libs.kotlinx.serialization.json)

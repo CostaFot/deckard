@@ -1,0 +1,23 @@
+A wizard who sits on the edge of your screen and tells you whether a post was written by AI. Double tap his tab in any app. He finds the post in the middle of the screen and stamps it AI, assisted or human, with the human share and how sure he is. You can also share text to him.
+
+<b>What he needs</b>
+
+A Pangram key. Pangram does the judging, on an account of yours, and charges you about 5¢ for every 100 words.
+
+A Claude key, unless Reddit, LinkedIn and Gmail are enough for you. In every other app Claude finds the post among everything else on the screen. A cent lasts for dozens of screens.
+
+Two permissions: an accessibility service, to read the text another app shows and to scroll through a long post on Reddit, and drawing over other apps, to sit there. If Android says he was denied access, open his App info, tap the three dots and pick "Allow restricted settings".
+
+<b>What leaves your phone</b>
+
+Nothing, until you ask. Then the text on the screen goes to Claude, and of an email the part past its edges as well. Long pieces are cut down to how they start and end. The whole post goes to Pangram. Pangram makes a page of every check, and anyone with the link can open it. What you are typing is never read.
+
+Your keys are stored on the phone, encrypted, and each goes only to the service it is for.
+
+<b>What he can't do</b>
+
+Judge less than 50 words. That is Pangram's own floor.
+
+Read an app that won't hand over its text. YouTube keeps its comments to itself.
+
+Be sure. Pangram gets it wrong at times, and then so does he.

@@ -17,7 +17,7 @@
 #   scripts/deckard mode [rules|claude]                 how he finds the text in the apps he knows
 #   scripts/deckard limit [1000|5000|10000|none]        the most words of one text he checks
 #   scripts/deckard effect [name]                       pick the shutter effect (no name lists them)
-#   scripts/deckard shutter [package]                   play it over an app, no model needed
+#   scripts/deckard shutter [package]                   play it over an app, no keys needed
 #   scripts/deckard dismiss                             send him away
 #   scripts/deckard shot [file.png]                     screencap to a file
 #   scripts/deckard log                                 the app's own logcat lines
@@ -275,7 +275,7 @@ cmd_limit() {
     echo "the most he checks: $label"
 }
 
-# Picking is done on the settings screen, so this needs no overlay and no model —
+# Picking is done on the settings screen, so this needs no overlay and no keys —
 # and the tap plays the effect full-size over the Activity on its way past.
 cmd_effect() {
     require_device
@@ -295,8 +295,8 @@ cmd_effect() {
     echo "shutter effect: $label"
 }
 
-# The effect only fires on a read that photographs the screen, and that read
-# wants a 3GB model on the device — so debug builds take a broadcast instead.
+# The effect only fires on a read, and a read goes on to Claude and Pangram — so
+# debug builds take a broadcast that plays the effect and nothing else.
 # The edges only read correctly over the app they are covering, so this plays it
 # over whatever is in front, or over [package] if you name one.
 cmd_shutter() {
@@ -323,7 +323,7 @@ cmd_shot() {
 
 cmd_log() {
     require_device
-    adb logcat -d | grep -E "Deckard|DetectSlopUseCase|LlmEngine|AiDetectorRepository"
+    adb logcat -d | grep -E "Deckard|DetectSlopUseCase|AiDetectorRepository"
 }
 
 case ${1:-} in

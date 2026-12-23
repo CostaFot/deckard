@@ -187,13 +187,13 @@ class DeckardOverlayService :
     private var runToken = 0L
 
     /**
-     * Debug builds only: plays the chosen effect over whatever app happens to be in front, with no
-     * screenshot and no model behind it.
+     * Debug builds only: plays the chosen effect over whatever app happens to be in front, without
+     * reading anything.
      *
      * An effect drawn over an arbitrary app cannot be judged in a preview or over the setup screen —
      * the edges only read correctly over the thing they are actually covering — and the read that
-     * normally triggers one costs a vision inference and needs a 3GB model on the device. So there
-     * is a way to just fire it: `scripts/deckard shutter`.
+     * normally triggers one goes on to Claude and Pangram, who both charge for it. So there is a way to
+     * just fire it: `scripts/deckard shutter`.
      *
      * Exported, because `adb shell am broadcast` runs as a different uid — which is why it is
      * registered at all only when [FlagProvider.isDebugEnabled], and why it does nothing but draw.
@@ -344,8 +344,8 @@ class DeckardOverlayService :
 
     /**
      * Put the effect's window up and start it running. Called from the reader's own "done with the
-     * screen" callback and never a moment sooner: anything drawn before the shutter is in the JPEG
-     * the vision model is asked to read the post out of.
+     * screen" callback and never a moment sooner: a reader that photographs the screen would have it in
+     * the picture.
      */
     private fun openShutter() {
         val effect = shutterEffects.selected.value
@@ -445,7 +445,7 @@ class DeckardOverlayService :
         private const val ACTION_PREVIEW_SHUTTER =
             "com.costafotiadis.deckard.action.PREVIEW_SHUTTER"
 
-        /** About as long as a vision inference on a warm engine, which is what it stands in for. */
+        /** About as long as a verdict takes, which is what it stands in for. */
         private const val PREVIEW_HOLD_MILLIS = 2_600L
 
         /** True while the overlay is up; read by the setup screen to drive the start/stop toggle. */

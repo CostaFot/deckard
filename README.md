@@ -59,6 +59,20 @@ wrote and a model tidied up is neither of the other two, and calling it either i
 <!-- shot: a swipe read of a page that is half hand-written and half generated, which is what puts the third ink and the composition bar on the card -->
 <img src="assets/screenshots/verdict-assisted.png" width="420" alt="Someone started this. Something else finished it.">
 
+## What leaves the phone
+
+Nothing, until you ask. Then:
+
+- The text on the screen goes to Claude, which says which of it is the post. Of an email it gets the
+  part past the edges of the screen as well. A long piece is cut down to how it starts and ends.
+- The whole post goes to Pangram. Pangram makes a page of every check, and anyone with the link can open
+  it. **View full analysis** on the card takes you there.
+
+What you are typing is never read, and neither are passwords. He talks to nobody else.
+
+He has rules of his own for Reddit, LinkedIn and Gmail. Pick **Rules only** in the settings and nothing
+from those three goes to Claude, and he answers a second sooner. Any other app needs Claude either way.
+
 ## Notes and limits
 
 Under 50 words he will not guess. That is Pangram's own floor.
@@ -66,11 +80,9 @@ Under 50 words he will not guess. That is Pangram's own floor.
 He judges the post in the middle of the screen, so scroll the one you are asking about there.
 
 A long post on Reddit he has to scroll through, and he puts it back where it was. That takes a few
-seconds, and before Android 14 you can watch him do it. Somewhere past 5,000 words he may give up
-and judge the part you can see.
+seconds, and before Android 14 you can watch him do it. From Android 14 on he lays a picture of the app
+over it meanwhile, and that never leaves the phone. Somewhere past 5,000 words he may give up and judge
+the part you can see.
 
-Nothing is read until you ask. Then the start and end of each piece of text on the screen go to
-Claude, and the whole post goes to Pangram. What you are typing is never read.
-
-He has rules of his own for Reddit, LinkedIn and Gmail. Pick **Rules only** in the settings and nothing
-from those three goes to Claude, and he answers a second sooner. Any other app needs Claude either way.
+Of anything over 5,000 words he checks only the start, so one text costs $2.50 at most. The limit is
+yours to pick in the settings, up to none at all.

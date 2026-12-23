@@ -6,46 +6,36 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.graphics.Bitmap
 import android.os.Build
 import android.os.SystemClock
-import android.view.Display
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.core.content.ContextCompat
-import androidx.core.graphics.scale
 import com.costafotiadis.common.FlagProvider
 import com.costafotiadis.common.di.ApplicationCoroutineScope
 import com.costafotiadis.logging.logDebug
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
-import java.io.ByteArrayOutputStream
 import javax.inject.Inject
-import kotlin.coroutines.resume
 
 /**
- * The app's eyes on the screen. It does two things only an `AccessibilityService` can do, each
- * registered with the on-demand bridge the rest of the app drives it through:
- *
- * 1. **Text** — copies every piece of text the window in front exposes ([ScreenTextCapturer]), and the
- *    rest of a web page or of a long post when somebody wants that too ([WindowReader], [LongPost]).
- *    Telling the post from the buttons is left to [postByRules] in the few apps there are rules for,
- *    and to [com.costafotiadis.deckard.slop.PostPicker] in all the others.
- * 2. **Screenshots** — a JPEG of the display ([ScreenshotCapturer]) for the on-device OCR readers.
+ * The app's eyes on the screen. It copies every piece of text the window in front exposes, and the rest of
+ * a web page or of a long post when somebody wants that too ([WindowReader], [LongPost]). Only an
+ * `AccessibilityService` can do that, and the rest of the app asks it to through [ScreenTextCapturer].
+ * Telling the post from the buttons is left to [postByRules] in the few apps there are rules for, and to
+ * [com.costafotiadis.deckard.slop.PostPicker] in all the others.
  *
  * It reads nothing until it is asked, and the only events it ever listens to are the ones of a list it
  * is scrolling. What a person types is never read: password and editable fields are skipped. The user
@@ -53,9 +43,6 @@ import kotlin.coroutines.resume
  */
 @AndroidEntryPoint
 class DeckardAccessibilityService : AccessibilityService() {
-
-    @Inject
-    lateinit var screenshotCapturer: ScreenshotCapturer
 
     @Inject
     lateinit var screenTextCapturer: ScreenTextCapturer
@@ -98,13 +85,11 @@ class DeckardAccessibilityService : AccessibilityService() {
             dumpRegistered = true
         }
         logDebug { "accessibility service connected" }
-        screenshotCapturer.setHandler(::captureScreenshot)
         screenTextCapturer.setHandler(::captureScreenText)
     }
 
     override fun onDestroy() {
         if (dumpRegistered) unregisterReceiver(dumpReceiver)
-        screenshotCapturer.setHandler(null)
         screenTextCapturer.setHandler(null)
         super.onDestroy()
     }
@@ -233,53 +218,7 @@ class DeckardAccessibilityService : AccessibilityService() {
         }
     }
 
-    /** Capture the current display as a downscaled JPEG (null on failure). */
-    private suspend fun captureScreenshot(): ByteArray? = withContext(Dispatchers.IO) {
-        val result = awaitScreenshot() ?: return@withContext null
-        return@withContext encodeJpeg(result)
-    }
-
-    private suspend fun awaitScreenshot(): ScreenshotResult? =
-        suspendCancellableCoroutine { continuation ->
-            takeScreenshot(
-                Display.DEFAULT_DISPLAY,
-                Dispatchers.IO.asExecutor(),
-                object : TakeScreenshotCallback {
-                    override fun onSuccess(result: ScreenshotResult) {
-                        if (continuation.isActive) continuation.resume(result)
-                    }
-
-                    override fun onFailure(errorCode: Int) {
-                        logDebug { "takeScreenshot failed: $errorCode" }
-                        if (continuation.isActive) continuation.resume(null)
-                    }
-                },
-            )
-        }
-
-    private fun encodeJpeg(result: ScreenshotResult): ByteArray? {
-        val buffer = result.hardwareBuffer
-        return buffer.use { buffer ->
-            val hardware = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace) ?: return null
-            val software = hardware.copy(Bitmap.Config.ARGB_8888, false)
-            val scaled = downscale(software, MAX_SCREENSHOT_DIM)
-            ByteArrayOutputStream().use { out ->
-                scaled.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
-                out.toByteArray()
-            }
-        }
-    }
-
-    private fun downscale(bitmap: Bitmap, maxDimension: Int): Bitmap {
-        val largest = maxOf(bitmap.width, bitmap.height)
-        if (largest <= maxDimension) return bitmap
-        val scale = maxDimension.toFloat() / largest
-        return bitmap.scale((bitmap.width * scale).toInt(), (bitmap.height * scale).toInt())
-    }
-
     private companion object {
-        const val MAX_SCREENSHOT_DIM = 1024
-        const val JPEG_QUALITY = 85
         const val PAGE_WAIT_MILLIS = 5_000L
         const val MAX_SCROLL_MILLIS = 12_000L
         const val MAX_BACK_MILLIS = 20_000L

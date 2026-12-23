@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.dp
  * one quick lap on the shutter, then slow laps for as long as the model is reading.
  *
  * The one variant that reads as *reading* rather than as *flash*, which is the honest thing to say
- * about a wait that is spent looking at a picture of your screen.
+ * about a wait that is spent on what your screen says.
  */
 internal object TravellingHighlightPainter : ShutterPainter {
 

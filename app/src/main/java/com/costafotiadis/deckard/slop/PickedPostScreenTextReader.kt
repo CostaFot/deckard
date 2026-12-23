@@ -17,8 +17,8 @@ import javax.inject.Singleton
 import kotlin.time.measureTimedValue
 
 /**
- * [ScreenTextReader] that takes the text straight from the app in front. No screenshot and no model on
- * the phone, and it gets a post the feed has collapsed whole, which no picture of the screen can.
+ * [ScreenTextReader] that takes the text straight from the app in front. It gets a post the feed has
+ * collapsed whole, which no picture of the screen can.
  *
  * In an app Deckard has rules for the post comes with the text ([RulesPost]), and [FindMode] says
  * whether a [PostPicker] goes over it as well. Any other app is the picker's from the start. With

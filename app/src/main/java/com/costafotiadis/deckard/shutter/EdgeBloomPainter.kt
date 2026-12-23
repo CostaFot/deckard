@@ -16,8 +16,7 @@ import kotlin.math.sin
  *
  * The closest honest translation of Gemini's wobble with the colour taken out, and the one variant
  * that is a field rather than a mark — so it is also the heaviest to draw, four full-edge gradients
- * a frame, which is worth knowing when judging it against a live inference rather than an idle
- * screen.
+ * a frame.
  */
 internal object EdgeBloomPainter : ShutterPainter {
 

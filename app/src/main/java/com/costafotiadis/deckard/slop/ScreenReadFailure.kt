@@ -11,15 +11,6 @@ sealed interface ScreenReadFailure {
     /** The accessibility service isn't running, so nothing can read the screen at all. */
     data object NoAccessibilityService : ScreenReadFailure
 
-    /** The on-device model hasn't finished loading (or there isn't one). OCR path only. */
-    data object ModelNotReady : ScreenReadFailure
-
-    /** The screenshot itself failed. */
-    data object ScreenshotFailed : ScreenReadFailure
-
-    /** The model was handed a screenshot and produced nothing. */
-    data object TranscriptionFailed : ScreenReadFailure
-
     /** Only Claude could have told the post from the rest of the screen, and it did not. */
     data class PickerFailed(val why: ServiceFailure) : ScreenReadFailure
 
