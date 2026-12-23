@@ -41,10 +41,12 @@ with a settings screen and a screen for the API keys behind it.
 
 The daemon's JDK is pinned by `gradle/gradle-daemon-jvm.properties` (Java 21, any vendor), so the
 build does not depend on `JAVA_HOME`: the wrapper only needs *some* Java to launch, then finds a 21
-among the installed JDKs or downloads one into `~/.gradle/jdks` through the foojay resolver in
-`settings.gradle.kts`. `./gradlew --version` shows both the launcher JVM and the daemon criteria.
-To move the pin, run `./gradlew updateDaemonJvm --jvm-version=N` and commit the regenerated file
-rather than editing it by hand. The SDK comes from `sdk.dir` in `local.properties`.
+among the installed JDKs or downloads one into `~/.gradle/jdks` from the addresses in that file.
+`./gradlew --version` shows both the launcher JVM and the daemon criteria. To move the pin, put
+`plugins { id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0" }` into
+`settings.gradle.kts`, run `./gradlew updateDaemonJvm --jvm-version=N`, commit the regenerated file
+rather than editing it by hand, and take the plugin out again: nothing else needs it, and F-Droid
+builds no app that has it. The SDK comes from `sdk.dir` in `local.properties`.
 
 - Compile: `./gradlew :app:compileDebugKotlin`
 - Build APK: `./gradlew :app:assembleDebug`
@@ -118,6 +120,32 @@ Three traps, the last two of which make the setting **silently revert to `null`*
 
 Changing `accessibility_service_config.xml` only takes effect after the service re-binds — toggle
 it off/on by re-running the `settings put` lines. Then open the app → **Start Deckard**.
+
+### Releases, and F-Droid
+
+`./gradlew :app:assembleRelease` leaves `app-release-unsigned.apk`, on purpose: the key is not in the
+repository, and a release that got out with the debug key on it could never be updated. To sign one, or
+to try one with `~/.android/debug.keystore`:
+
+```
+apksigner sign --alignment-preserved true --v1-signing-enabled false --ks <keystore> --out deckard.apk app-release-unsigned.apk
+```
+
+- **F-Droid builds the tagged commit itself**, and can only ship our signature when its APK comes out
+  byte for byte like ours. Those two flags are part of that: without them `apksigner` moves the files in
+  the APK or adds some of its own, and the signature fits no other build. So is building from a plain
+  clone: in a git worktree Gradle can't find the commit to write into
+  `META-INF/version-control-info.textproto`.
+- It reads `versionCode` and `versionName` out of `app/build.gradle.kts` to notice a release, so they
+  stay literal numbers there.
+- The store page comes from `fastlane/metadata/android/en-US`: the summary is one line of 80 characters
+  at most, a release has its notes in `changelogs/<versionCode>.txt` (500 at most), and
+  `images/icon.png` is the launcher icon in a circle, to be drawn again when that changes.
+- What it turns down: a library that is not free software (Play Services, Firebase, ML Kit), the foojay
+  plugin, and the list of libraries AGP puts into an APK for Google (`dependenciesInfo`).
+- An APK that was downloaded in a browser gets "App was denied access" for the accessibility service,
+  until App info → ⋮ → **Allow restricted settings**. One installed by a store is mostly let through:
+  Android blocks it only where the phone's maker lists the stores it trusts.
 
 ## Architecture notes (the non-obvious bits)
 
