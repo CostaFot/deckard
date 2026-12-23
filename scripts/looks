@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+#
+# Try the redesign spikes (COS-452) in a simulator window. Double tap the tab on
+# the left edge to have a look judge the post in the middle, tap the verdict for
+# its details, scroll for another post, and change the look with the row along
+# the bottom. Every post and every verdict is made up and nothing is sent
+# anywhere, so a run costs nothing.
+#
+#   scripts/looks [look]              the feed, in one of these looks:
+#                                     both (the wizard and the pencil), pencil,
+#                                     word, oldman, paper, slop, today
+#   scripts/looks <look> setup        that look's setup screen
+#   scripts/looks <look> settings     that look's settings screen
+#   scripts/looks night | day         how the phone is dressed
+#   scripts/looks stop                close the window
+#
+# It needs the android CLI, which brings the simulator (apksim) with it. LOOKS_FLAGS
+# goes to the simulator as it is, for example LOOKS_FLAGS=--headless.
+#
+set -euo pipefail
+
+readonly NAME=looks
+readonly PKG=com.costafotiadis.deckard.debug
+readonly ACTIVITY=com.costafotiadis.deckard.looks.LooksActivity
+readonly REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly APK="$REPO/app/build/outputs/apk/debug/app-debug.apk"
+
+export ANDROID_CLI_APKSIM=1
+
+die() { echo "looks: $*" >&2; exit 1; }
+sim() { android apksim -- "$@"; }
+is_open() { sim ctl "$NAME" ping >/dev/null 2>&1; }
+
+command -v android >/dev/null || die "no android CLI on the path"
+
+case "${1:-}" in
+    -h | --help) sed -n '3,19s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; exit ;;
+    stop) is_open && sim ctl "$NAME" quit; exit ;;
+    night | day)
+        is_open || die "nothing is open, run scripts/looks first"
+        [[ $1 == night ]] && sim ctl "$NAME" night yes || sim ctl "$NAME" night no
+        exit ;;
+esac
+
+look=${1:-both}
+screen=${2:-feed}
+[[ " both pencil word oldman paper slop today " == *" $look "* ]] || die "no look called $look"
+[[ " feed setup settings " == *" $screen "* ]] || die "no screen called $screen"
+extras=(--es look "$look" --es screen "$screen")
+
+if is_open; then
+    sim am --instance "$NAME" start -n "$PKG/$ACTIVITY" "${extras[@]}" >/dev/null
+    exit
+fi
+
+"$REPO/gradlew" -p "$REPO" -q :app:assembleDebug
+# shellcheck disable=SC2086
+sim "$APK" --fixed-size ${LOOKS_FLAGS:-} --instance "$NAME" --activity "$ACTIVITY" -- "${extras[@]}"

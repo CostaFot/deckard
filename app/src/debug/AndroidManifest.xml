@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+
+        <!-- the redesign spikes (COS-452): a made-up feed with each look drawn over it -->
+        <activity
+            android:name=".looks.LooksActivity"
+            android:exported="true"
+            android:label="Deckard looks"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Deckard" />
+
+        <service
+            android:name=".looks.LooksOverlayService"
+            android:exported="false" />
+    </application>
+
+</manifest>
