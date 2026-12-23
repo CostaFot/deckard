@@ -140,6 +140,7 @@ class AppRulesTest {
         )
 
         assertEquals("$LONG\n\nand one more paragraph of it", post?.text)
+        assertEquals(listOf(LONG), post?.certain)
     }
 
     @Test

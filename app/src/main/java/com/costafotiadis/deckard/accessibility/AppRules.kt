@@ -1,6 +1,7 @@
 package com.costafotiadis.deckard.accessibility
 
 import com.costafotiadis.deckard.slop.MIN_WORDS_TO_DETECT
+import com.costafotiadis.deckard.slop.wordCount
 
 /** Whether there are rules for [app] ([postByRules]). */
 internal fun hasRules(app: String): Boolean = app in setOf(REDDIT, LINKEDIN, GMAIL)
@@ -34,6 +35,9 @@ internal fun viewLeftOutBy(app: String): String? = if (app == GMAIL) "$GMAIL:id/
  * "2 more replies", or the title of a strip of communities to join. In a post or a comment, what has
  * no label and is short is a topic, "Locked" or "Edited". What somebody has next to their name can be
  * as long as a sentence, and is told from what they wrote by the label, which has it in brackets.
+ *
+ * Nothing but what somebody wrote runs to [CERTAIN_WORDS] there. The longest that is not theirs is a
+ * community's own notice, or the title of a link, at some fifteen.
  */
 private fun redditPost(pieces: List<TextPiece>, middle: Int): RulesPost? {
     val onReddit = pieces.filterNot { it.inPage }
@@ -48,7 +52,11 @@ private fun redditPost(pieces: List<TextPiece>, middle: Int): RulesPost? {
         val text = unlabelled[piece] ?: piece.text.trim()
         text.takeIf { it.isNotEmpty() }?.let { it to (unlabelled[piece] != null || piece.isSentence) }
     }
-    return RulesPost(pieces = post.map { it.first }, text = post.filter { it.second }.joinToString("\n\n") { it.first })
+    return RulesPost(
+        pieces = post.map { it.first },
+        text = post.filter { it.second }.joinToString("\n\n") { it.first },
+        certain = post.map { it.first }.filter { wordCount(it) >= CERTAIN_WORDS },
+    )
 }
 
 /**
@@ -98,6 +106,8 @@ private fun List<TextPiece>.rowNearest(middle: Int): ListRow? =
 private val TextPiece.words: Int get() = squashed.split(' ').size
 
 private val TextPiece.isSentence: Boolean get() = words >= 5
+
+private const val CERTAIN_WORDS = 20
 
 private const val REDDIT = "com.reddit.frontpage"
 private const val LINKEDIN = "com.linkedin.android"

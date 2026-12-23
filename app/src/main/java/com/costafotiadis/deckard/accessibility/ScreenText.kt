@@ -19,9 +19,10 @@ data class ScreenText(
 /**
  * The post in the middle of the screen, found without asking anybody ([postByRules]). [pieces] is all
  * the text that comes with it, in reading order, and [text] is the part of that the rules take for
- * its author's.
+ * its author's. [certain] are the pieces there is no doubt about, so that an answer from
+ * [com.costafotiadis.deckard.slop.PostPicker.cleanUp] without one of them is a wrong answer.
  */
-data class RulesPost(val pieces: List<String>, val text: String)
+data class RulesPost(val pieces: List<String>, val text: String, val certain: List<String> = emptyList())
 
 /**
  * What one accessibility node says about itself, copied off the live tree [depth] levels down it.

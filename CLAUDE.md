@@ -317,6 +317,9 @@ they name an effect, they are not something he says, so they never go through `D
        what the rules found and **never sends anything from them to Claude**, not even a screen the
        rules can make nothing of. **Rules, then Claude** (the default) has Claude take out what the
        rules left in, and hands Claude the whole screen when they found nothing.
+       On Reddit an answer that drops a piece of 20 words or more (`RulesPost.certain`) is thrown away
+       for what the rules found: nothing but what somebody wrote is that long there, and Haiku drops
+       the end of a long post now and then. LinkedIn and Gmail do have long pieces that are not the text.
     4. **Every other app goes to Claude Haiku whole**, whichever mode is on. It gets a numbered list
        with how each piece starts and ends (`PostPickerPrompt`) and answers with what kind of screen it
        is and the numbers of the pieces somebody wrote to be read, held to a JSON schema. It never

@@ -80,6 +80,18 @@ class PickedPostScreenTextReaderTest {
     }
 
     @Test
+    fun `what the rules found stands when Claude drops a piece they are certain of`() = runTest {
+        val post = RulesPost(listOf("A topic", "The post", "Its end"), "The post\n\nIts end", certain = listOf("The post", "Its end"))
+        givenScreen(ANY_APP.copy(hasRules = true, post = post))
+
+        picker.answer = Result.Success("The post")
+        assertText("The post\n\nIts end")
+
+        picker.answer = Result.Success("A topic\n\nThe post\n\nIts end")
+        assertText("A topic\n\nThe post\n\nIts end")
+    }
+
+    @Test
     fun `names the accessibility service when it is off`() = runTest {
         assertUnavailable(ScreenReadFailure.NoAccessibilityService)
     }
