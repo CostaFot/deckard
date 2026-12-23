@@ -7,6 +7,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.costafotiadis.deckard.shutter.ShutterEffectStore
+import com.costafotiadis.deckard.slop.CheckLimitStore
 import com.costafotiadis.deckard.slop.FindModeStore
 import com.costafotiadis.deckard.ui.DeckardApp
 import com.costafotiadis.design.theme.AppTheme
@@ -25,6 +26,9 @@ class MainActivity : AppCompatActivity() {
     lateinit var findModes: FindModeStore
 
     @Inject
+    lateinit var checkLimits: CheckLimitStore
+
+    @Inject
     lateinit var shutterEffects: ShutterEffectStore
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -33,11 +37,14 @@ class MainActivity : AppCompatActivity() {
 
         setContent {
             val findMode by findModes.selected.collectAsStateWithLifecycle()
+            val checkLimit by checkLimits.selected.collectAsStateWithLifecycle()
             val shutter by shutterEffects.selected.collectAsStateWithLifecycle()
             AppTheme {
                 DeckardApp(
                     findMode = findMode,
                     onPickFindMode = findModes::select,
+                    checkLimit = checkLimit,
+                    onPickCheckLimit = checkLimits::select,
                     shutter = shutter,
                     onPickShutter = shutterEffects::select,
                 )

@@ -40,15 +40,17 @@ import com.costafotiadis.deckard.mascot.TitleTextStyle
 import com.costafotiadis.deckard.shutter.ShutterEffect
 import com.costafotiadis.deckard.shutter.ShutterLoop
 import com.costafotiadis.deckard.shutter.ShutterSurface
+import com.costafotiadis.deckard.slop.CheckLimit
 import com.costafotiadis.deckard.slop.FindMode
 import com.costafotiadis.deckard.ui.component.DeckardPage
 import com.costafotiadis.deckard.ui.component.SectionLabel
+import com.costafotiadis.textresource.TextResource
 import com.costafotiadis.textresource.asString
 import kotlinx.coroutines.delay
 
 /**
- * The things about Deckard you get to decide, a section each: how he finds the text to judge, and how
- * he announces that he is reading.
+ * The things about Deckard you get to decide, a section each: how he finds the text to judge, how much
+ * of a long one he checks, and how he announces that he is reading.
  *
  * It is its own destination rather than the foot of the setup screen because the two are different
  * kinds of screen: setup is a checklist you finish once, this is a preference you come back to.
@@ -57,6 +59,8 @@ import kotlinx.coroutines.delay
 internal fun SettingsScreen(
     findMode: FindMode,
     onPickFindMode: (FindMode) -> Unit,
+    checkLimit: CheckLimit,
+    onPickCheckLimit: (CheckLimit) -> Unit,
     shutter: ShutterEffect,
     onPickShutter: (ShutterEffect) -> Unit,
     onBack: () -> Unit,
@@ -72,7 +76,25 @@ internal fun SettingsScreen(
                     SectionLabel(text = stringResource(R.string.settings_section_finding))
                     Detail(text = stringResource(R.string.settings_find_detail))
                     FindMode.entries.forEach { mode ->
-                        FindModeRow(mode = mode, selected = mode == findMode, onClick = { onPickFindMode(mode) })
+                        ExplainedRow(
+                            label = mode.label,
+                            detail = mode.detail,
+                            selected = mode == findMode,
+                            onClick = { onPickFindMode(mode) },
+                        )
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionLabel(text = stringResource(R.string.settings_section_limit))
+                    Detail(text = stringResource(R.string.settings_limit_detail))
+                    CheckLimit.entries.forEach { limit ->
+                        ExplainedRow(
+                            label = limit.label,
+                            detail = limit.detail,
+                            selected = limit == checkLimit,
+                            onClick = { onPickCheckLimit(limit) },
+                        )
                     }
                 }
 
@@ -151,17 +173,18 @@ private fun Detail(text: String) {
     )
 }
 
-/** One way of finding the text, and what choosing it means. */
+/** One thing to choose, and what choosing it means. */
 @Composable
-private fun FindModeRow(
-    mode: FindMode,
+private fun ExplainedRow(
+    label: TextResource,
+    detail: TextResource,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
     ChoiceRow(selected = selected, onClick = onClick) {
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            ChoiceLabel(text = mode.label.asString(), selected = selected)
-            Detail(text = mode.detail.asString())
+            ChoiceLabel(text = label.asString(), selected = selected)
+            Detail(text = detail.asString())
         }
     }
 }

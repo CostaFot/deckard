@@ -46,7 +46,7 @@
     <string name="setup_gesture_double_tap_detail">He judges the post in the middle of your screen, even one the feed has cut short. Takes a few seconds.</string>
     <string name="setup_section_how_he_works">HOW HE WORKS</string>
     <string name="setup_settings_title">What you can change</string>
-    <string name="setup_settings_detail">How he finds the text, and how he shows he\'s reading it.</string>
+    <string name="setup_settings_detail">How he finds the text, how much of it he checks, and how he shows he\'s reading.</string>
 
     <!--
       The settings screen. These were setup_shutter_* while the picker lived on the setup screen;
@@ -60,6 +60,12 @@
     <string name="settings_find_rules_detail">Instant. Nothing goes to Claude.</string>
     <string name="settings_find_rules_and_claude">Rules, then Claude</string>
     <string name="settings_find_rules_and_claude_detail">Claude takes out what the rules left in. That adds about a second.</string>
+    <string name="settings_section_limit">HOW MUCH HE CHECKS</string>
+    <string name="settings_limit_detail">Pangram charges by the word. Of anything longer than this he judges only the start, and the card says so.</string>
+    <string name="settings_limit_words">%1$,d words</string>
+    <string name="settings_limit_words_detail">At most $%1$.2f a check.</string>
+    <string name="settings_limit_none">No limit</string>
+    <string name="settings_limit_none_detail">All of it, whatever it costs.</string>
     <string name="settings_section_the_shutter">WHEN HE READS THE SCREEN</string>
     <string name="settings_shutter_detail">A double tap on the tab reads your screen. Pick how it says so — tap one to see it play here.</string>
     <string name="settings_shutter_none">Nothing at all</string>
@@ -73,7 +79,8 @@
       — is rendered verbatim and is never a resource; these are only the words the card adds itself.
     -->
     <string name="card_human_share_label">HUMAN</string>
-    <string name="card_meta_words">%1$d WORDS</string>
+    <string name="card_meta_words">%1$,d WORDS</string>
+    <string name="card_meta_words_cut">ONLY THE FIRST %1$,d OF %2$,d WORDS</string>
     <string name="card_view_analysis">View full analysis</string>
     <string name="card_copy_link">Copy link</string>
     <string name="card_clip_label">Pangram result</string>

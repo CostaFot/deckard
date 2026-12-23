@@ -4,9 +4,12 @@ import com.costafotiadis.common.result.Result
 import com.costafotiadis.deckard.CoroutinesTestRule
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -18,7 +21,11 @@ class DetectSlopUseCaseTest {
 
     private val aiDetectorRepository = mockk<AiDetectorRepository>()
 
-    private val useCase = DetectSlopUseCase(aiDetectorRepository, coroutinesTestRule.testDispatcherProvider)
+    private val limit = MutableStateFlow(CheckLimit.OneThousand)
+    private val checkLimitStore = mockk<CheckLimitStore> { every { selected } returns limit }
+
+    private val useCase =
+        DetectSlopUseCase(aiDetectorRepository, checkLimitStore, coroutinesTestRule.testDispatcherProvider)
 
     @Test
     fun `judges text at or above the word threshold`() = runTest {
@@ -45,6 +52,38 @@ class DetectSlopUseCaseTest {
 
         assertEquals(SlopCheck.NotEnoughText, result)
         coVerify(exactly = 0) { aiDetectorRepository.detect(any()) }
+    }
+
+    @Test
+    fun `sends all of a text that is right at the limit`() = runTest {
+        coEvery { aiDetectorRepository.detect(any()) } returns Result.Success(aiVerdict)
+
+        val result = useCase(text(words = 1_000))
+
+        coVerify { aiDetectorRepository.detect(text(words = 1_000)) }
+        assertNull((result as SlopCheck.Judged).verdict.cutFrom)
+    }
+
+    @Test
+    fun `sends only the start of a text over the limit, and says how long the whole was`() = runTest {
+        coEvery { aiDetectorRepository.detect(any()) } returns Result.Success(aiVerdict)
+
+        val result = useCase(text(words = 1_001))
+
+        coVerify(exactly = 1) { aiDetectorRepository.detect(any()) }
+        coVerify { aiDetectorRepository.detect(text(words = 1_000)) }
+        assertEquals(1_001, (result as SlopCheck.Judged).verdict.cutFrom)
+    }
+
+    @Test
+    fun `goes by the limit picked last, and sends everything when there is none`() = runTest {
+        coEvery { aiDetectorRepository.detect(any()) } returns Result.Success(aiVerdict)
+
+        limit.value = CheckLimit.Unlimited
+        val result = useCase(text(words = 20_000))
+
+        coVerify { aiDetectorRepository.detect(text(words = 20_000)) }
+        assertNull((result as SlopCheck.Judged).verdict.cutFrom)
     }
 
     private fun text(words: Int): String = (1..words).joinToString(" ") { "word" }

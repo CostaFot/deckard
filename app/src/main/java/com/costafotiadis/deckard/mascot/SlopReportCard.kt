@@ -252,16 +252,19 @@ private fun Actions(
     }
 }
 
+/** The machine's readings. How much of a text was left out gets a line of its own under them. */
 @Composable
 @ReadOnlyComposable
 private fun metaLine(verdict: UiSlopVerdict): String {
     val words = stringResource(R.string.card_meta_words, verdict.wordCount)
+    val cut = verdict.cutFrom?.let { stringResource(R.string.card_meta_words_cut, verdict.wordCount, it) }
     return buildString {
         append("PANGRAM ${verdict.version}")
-        append(" · $words")
+        if (cut == null) append(" · $words")
         if (verdict.confidence.isNotBlank()) {
             append(" · ${verdict.confidence.uppercase(Locale.ROOT)}")
         }
+        if (cut != null) append("\n$cut")
     }
 }
 
@@ -289,9 +292,15 @@ private fun SlopReportCardHumanPreview() = CardPreview(SlopLabel.HUMAN, "Mostly 
 @Composable
 private fun SlopReportCardNoHeadlinePreview() = CardPreview(SlopLabel.ASSISTED, headline = "")
 
+/** A text over the limit, so only its start was judged. */
+@Preview(name = "Verdict — cut short")
 @Composable
-private fun CardPreview(label: SlopLabel, headline: String) {
-    val verdict = previewVerdict(label, headline)
+private fun SlopReportCardCutPreview() =
+    CardPreview(SlopLabel.HUMAN, "Mostly Human Written", wordCount = 5_000, cutFrom = 8_214)
+
+@Composable
+private fun CardPreview(label: SlopLabel, headline: String, wordCount: Int = 137, cutFrom: Int? = null) {
+    val verdict = previewVerdict(label, headline).copy(wordCount = wordCount, cutFrom = cutFrom)
     AppTheme {
         SlopReportCard(
             verdict = verdict,
@@ -327,6 +336,7 @@ private fun previewVerdict(label: SlopLabel, headline: String): UiSlopVerdict {
         dashboardLink = "https://www.pangram.com/history/abc",
         version = "4.0",
         wordCount = 137,
+        cutFrom = null,
         analyzedText = "After the conclusion of Posidonia 2026, we continue to reflect on a " +
             "highly productive and rewarding experience for the Department of Maritime Studies",
         confidence = "High",

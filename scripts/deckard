@@ -15,6 +15,7 @@
 #   scripts/deckard summon                              double tap the tab: judge the post on screen
 #   scripts/deckard read [file.json]                    save the text he would read off this screen
 #   scripts/deckard mode [rules|claude]                 how he finds the text in the apps he knows
+#   scripts/deckard limit [1000|5000|10000|none]        the most words of one text he checks
 #   scripts/deckard effect [name]                       pick the shutter effect (no name lists them)
 #   scripts/deckard shutter [package]                   play it over an app, no model needed
 #   scripts/deckard dismiss                             send him away
@@ -26,10 +27,11 @@ set -euo pipefail
 readonly PKG=com.costafotiadis.deckard.debug
 readonly SVC="$PKG/com.costafotiadis.deckard.accessibility.DeckardAccessibilityService"
 readonly SVC_LABEL="Deckard screen context"   # android:label, what dumpsys prints
-# The settings rows' own labels, as settings_find_* and settings_shutter_* spell them. Hardcoded the
+# The settings rows' own labels, as settings_find_*, settings_limit_* and settings_shutter_* spell them. Hardcoded the
 # same way the button labels below are: adb can only find a control by what it says.
 readonly MODE_RULES="Rules only"
 readonly MODE_CLAUDE="Rules, then Claude"
+readonly LIMIT_NONE="No limit"
 readonly EFFECTS=("Nothing at all" "Crop marks" "Edge bloom" "Travelling highlight" "Stamp")
 # The picker lives on the settings screen now. The door is the setup screen's row
 # into it; the mark is a line only the settings screen says, which is what tells
@@ -245,6 +247,21 @@ cmd_mode() {
     echo "finding the text by: $label"
 }
 
+cmd_limit() {
+    require_device
+    local label
+    case ${1:-} in
+        1000 | 5000 | 10000) label="${1%000},000 words" ;;
+        none)                label=$LIMIT_NONE ;;
+        *)                   die "limit is 1000, 5000, 10000 or none" ;;
+    esac
+    cmd_dismiss
+    open_settings
+    scroll_to_node "$label" || die "could not reach '$label' on the settings screen"
+    tap_node "$label"
+    echo "the most he checks: $label"
+}
+
 # Picking is done on the settings screen, so this needs no overlay and no model —
 # and the tap plays the effect full-size over the Activity on its way past.
 cmd_effect() {
@@ -304,6 +321,7 @@ case ${1:-} in
     summon)  cmd_summon ;;
     read)    shift; cmd_read "$@" ;;
     mode)    shift; cmd_mode "$@" ;;
+    limit)   shift; cmd_limit "$@" ;;
     effect)  shift; cmd_effect "$@" ;;
     shutter) shift; cmd_shutter "$@" ;;
     dismiss) cmd_dismiss ;;

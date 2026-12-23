@@ -22,6 +22,17 @@ class WordCountTest {
     }
 
     @Test
+    fun `the first words are the text itself up to where the last of them ends`() {
+        assertEquals("  one\n\ntwo", firstWords("  one\n\ntwo\tthree  ", 2))
+    }
+
+    @Test
+    fun `a text shorter than that comes back untouched`() {
+        assertEquals("one two ", firstWords("one two ", 3))
+        assertEquals("", firstWords("", 3))
+    }
+
+    @Test
     fun `the detection threshold is fifty words`() {
         assertEquals(50, MIN_WORDS_TO_DETECT)
     }

@@ -9,6 +9,9 @@ import com.costafotiadis.textresource.TextResource
 /**
  * UI-layer representation of a slop verdict, shown in Deckard's speech bubble. Carries the scalar
  * breakdown for now; per-segment windows are omitted as they don't fit the bubble.
+ *
+ * [cutFrom] is how many words the whole text had, when it was over the limit and only its start was
+ * judged ([com.costafotiadis.deckard.slop.CheckLimit]).
  */
 data class UiSlopVerdict(
     val label: SlopLabel,
@@ -25,6 +28,7 @@ data class UiSlopVerdict(
     val dashboardLink: String?,
     val version: String,
     val wordCount: Int,
+    val cutFrom: Int?,
     val analyzedText: String,
     val confidence: String,
 )

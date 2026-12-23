@@ -13,12 +13,14 @@ import javax.inject.Inject
  * directly). Screen reading stays with the caller; this use case takes the already-read text.
  *
  * Gates on [MIN_WORDS_TO_DETECT]: text below the threshold returns [SlopCheck.NotEnoughText] without
- * hitting the detector (short snippets can't be judged reliably and waste the call).
+ * hitting the detector (short snippets can't be judged reliably and waste the call). Of a text over
+ * the [CheckLimit] in force only the start is sent, and the verdict says how long the whole of it was.
  *
  * Main-safe: all work runs on `dispatcherProvider.io`, so callers may invoke it from any thread.
  */
 class DetectSlopUseCase @Inject constructor(
     private val aiDetectorRepository: AiDetectorRepository,
+    private val checkLimitStore: CheckLimitStore,
     private val dispatcherProvider: DispatcherProvider,
 ) {
     /** Call it while the text is still being read, so [invoke] has less left to wait for. */
@@ -27,17 +29,19 @@ class DetectSlopUseCase @Inject constructor(
     suspend operator fun invoke(text: String): SlopCheck =
         withContext(dispatcherProvider.io) {
             logDebug { text }
-            if (wordCount(text) < MIN_WORDS_TO_DETECT) {
+            val words = wordCount(text)
+            if (words < MIN_WORDS_TO_DETECT) {
                 return@withContext SlopCheck.NotEnoughText
             }
-            aiDetectorRepository.detect(text).fold(
+            val limit = checkLimitStore.selected.value.words ?: Int.MAX_VALUE
+            aiDetectorRepository.detect(firstWords(text, limit)).fold(
                 ifError = { SlopCheck.Failed },
-                ifSuccess = { SlopCheck.Judged(it.toUi()) },
+                ifSuccess = { SlopCheck.Judged(it.toUi(cutFrom = words.takeIf { words > limit })) },
             )
         }
 }
 
-private fun DomainSlopVerdict.toUi(): UiSlopVerdict = UiSlopVerdict(
+private fun DomainSlopVerdict.toUi(cutFrom: Int?): UiSlopVerdict = UiSlopVerdict(
     label = label,
     summary = summary,
     predictionShort = predictionShort,
@@ -52,6 +56,7 @@ private fun DomainSlopVerdict.toUi(): UiSlopVerdict = UiSlopVerdict(
     dashboardLink = dashboardLink,
     version = version,
     wordCount = wordCount,
+    cutFrom = cutFrom,
     analyzedText = analyzedText,
     confidence = confidence,
 )

@@ -67,7 +67,8 @@ what fails when one is missing.
 change working: `install [ai|assisted|human|mixed]` (build, install, re-grant, wait for the
 accessibility service to bind), `grant`, `start` / `stop` / `dismiss`, `summon` (a double tap on the
 tab), `read [file.json]` (save the text he would read off this screen), `mode [rules|claude]` (how
-he finds the text — see *Screen reading* below), `effect [name]` / `shutter [package]` (pick and
+he finds the text — see *Screen reading* below), `limit [1000|5000|10000|none]` (the most of one text
+he checks — see *Slop detection* below), `effect [name]` / `shutter [package]` (pick and
 fire the screenshot effect — see *The shutter* below), `shot`, `log`. It is *On a device* below,
 automated — including both traps that make the accessibility setting silently revert, and the rebind
 after every reinstall. Every wait polls for the state it wants rather than sleeping a guessed number
@@ -165,18 +166,18 @@ settings screen is meant to grow a section at a time.
   is now dead (COS-246).
 - The `entry<T> { }` builder inside `entryProvider { }` is a **member** of `EntryProviderScope`, not
   a top-level function — importing `androidx.navigation3.runtime.entry` does not resolve.
-- The two choices are hoisted to `MainActivity`, which injects `FindModeStore` and
-  `ShutterEffectStore` and passes them down, because each store is a process-wide singleton that is
-  read outside the Activity too: the settings screen is one of two things looking at the same value,
-  not the place it lives.
+- The three choices are hoisted to `MainActivity`, which injects `FindModeStore`, `CheckLimitStore`
+  and `ShutterEffectStore` and passes them down, because each store is a process-wide singleton that
+  is read outside the Activity too: the settings screen is one of two things looking at the same
+  value, not the place it lives.
 - The page frame both screens are written on is `ui/component/PageScaffolding.kt` (`DeckardPage`,
   `SectionLabel`). It is a column rather than a Surface so a caller can draw over it — the settings
   screen plays an effect full-size on top of its own page.
 - **`scripts/deckard` knows about the second screen.** A relaunch resumes the back stack where it
   was left, so `open_setup` presses back out of settings before anything taps the setup screen, and
-  `open_settings` taps through to it before the `mode` and `effect` verbs can reach a row. The two
-  are told apart by a line only the settings screen says (`HOW HE FINDS THE TEXT`) — the door's own
-  title is on both.
+  `open_settings` taps through to it before the `mode`, `limit` and `effect` verbs can reach a row.
+  The two are told apart by a line only the settings screen says (`HOW HE FINDS THE TEXT`) — the
+  door's own title is on both.
 
 ### The shutter — `shutter/`
 
@@ -382,6 +383,12 @@ they name an effect, they are not something he says, so they never go through `D
   support the report card it requests a public dashboard link (`publicDashboardLink = true`) and the
   mapper derives `version`, `wordCount`, `analyzedText`, overall `confidence` (from the longest
   `window`), and the three-way `label`.
+- **How much one check may cost is the user's to pick** (`slop/CheckLimit`, in Settings): 1,000,
+  5,000 or 10,000 words, or no limit. It is there for the really big texts, not to save on everyday
+  ones, so the default is 5,000, $2.50 at most and well over a long blog post (Costa, 2026-12-23).
+  `DetectSlopUseCase` sends only the start of anything longer, and `UiSlopVerdict.cutFrom` has the
+  card say how much that was of the whole. It sits in the use case so that a double tap and shared
+  text both go by it.
 - **The verdict is three-way, not a boolean.** `slop/SlopLabel` (`AI` / `ASSISTED` / `HUMAN`) is
   read straight off Pangram's own overall call — `prediction_short` is `AI` / `Mixed` / `Human`,
   and `Mixed` is the middle. It rides through `DomainSlopVerdict.label` → `UiSlopVerdict.label` and
