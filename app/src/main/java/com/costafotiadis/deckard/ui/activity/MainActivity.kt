@@ -9,7 +9,6 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.costafotiadis.deckard.keys.AiProvider
 import com.costafotiadis.deckard.keys.KeyState
-import com.costafotiadis.deckard.shutter.ShutterEffectStore
 import com.costafotiadis.deckard.slop.AiDetectorRepository
 import com.costafotiadis.deckard.slop.CheckLimitStore
 import com.costafotiadis.deckard.slop.FindModeStore
@@ -33,9 +32,6 @@ class MainActivity : AppCompatActivity() {
     @Inject
     lateinit var checkLimits: CheckLimitStore
 
-    @Inject
-    lateinit var shutterEffects: ShutterEffectStore
-
     private val keysViewModel: KeysViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -45,7 +41,6 @@ class MainActivity : AppCompatActivity() {
         setContent {
             val findMode by findModes.selected.collectAsStateWithLifecycle()
             val checkLimit by checkLimits.selected.collectAsStateWithLifecycle()
-            val shutter by shutterEffects.selected.collectAsStateWithLifecycle()
             val keys by keysViewModel.keys.collectAsStateWithLifecycle()
             val keyAttempts by keysViewModel.attempts.collectAsStateWithLifecycle()
             AppTheme {
@@ -60,8 +55,6 @@ class MainActivity : AppCompatActivity() {
                     onPickFindMode = findModes::select,
                     checkLimit = checkLimit,
                     onPickCheckLimit = checkLimits::select,
-                    shutter = shutter,
-                    onPickShutter = shutterEffects::select,
                 )
             }
         }

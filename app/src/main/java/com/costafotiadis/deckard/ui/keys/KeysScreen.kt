@@ -4,10 +4,12 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,7 +19,6 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentDataType
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
@@ -47,22 +49,24 @@ import com.costafotiadis.deckard.R
 import com.costafotiadis.deckard.keys.AiProvider
 import com.costafotiadis.deckard.keys.KeyCheck
 import com.costafotiadis.deckard.keys.KeyState
-import com.costafotiadis.deckard.mascot.BodyTextStyle
+import com.costafotiadis.deckard.mascot.Mood
 import com.costafotiadis.deckard.net.ServiceFailure
 import com.costafotiadis.deckard.slop.CLAUDE_MODEL
 import com.costafotiadis.deckard.slop.PANGRAM_MODEL
+import com.costafotiadis.deckard.ui.component.CardTitle
 import com.costafotiadis.deckard.ui.component.DeckardPage
 import com.costafotiadis.deckard.ui.component.Detail
 import com.costafotiadis.deckard.ui.component.PageButton
+import com.costafotiadis.deckard.ui.component.PageCard
 import com.costafotiadis.deckard.ui.component.PageHeading
-import com.costafotiadis.deckard.ui.component.SectionLabel
+import com.costafotiadis.deckard.ui.component.withHimBehind
 import com.costafotiadis.textresource.TextResource
 import com.costafotiadis.textresource.asString
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
 /**
- * Where the keys go in: a section for each provider, with what it does for him, what there is of a key, and
+ * Where the keys go in: a card for each provider, with what it does for him, what there is of a key, and
  * a box to paste one into. A key is checked before it is kept, so that whatever is wrong with it comes out
  * here and not over somebody's feed.
  */
@@ -73,33 +77,29 @@ internal fun KeysScreen(
     onSave: (AiProvider, String) -> Unit,
     onRemove: (AiProvider) -> Unit,
     onBack: () -> Unit,
-) {
-    Surface(modifier = Modifier.fillMaxSize()) {
-        DeckardPage {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                PageHeading(title = stringResource(R.string.keys_title), onBack = onBack)
-                Detail(text = stringResource(R.string.keys_detail))
-            }
-            AiProvider.entries.forEach { provider ->
-                KeySection(
-                    provider = provider,
-                    state = keys.getValue(provider),
-                    attempt = attempts[provider],
-                    onSave = { onSave(provider, it) },
-                    onRemove = { onRemove(provider) },
-                )
-            }
-        }
+) = DeckardPage { gaze ->
+    PageHeading(title = stringResource(R.string.keys_title), onBack = onBack, note = stringResource(R.string.keys_detail))
+    AiProvider.entries.forEachIndexed { i, provider ->
+        KeyCard(
+            provider = provider,
+            state = keys.getValue(provider),
+            attempt = attempts[provider],
+            onSave = { onSave(provider, it) },
+            onRemove = { onRemove(provider) },
+            modifier = if (i == 0) Modifier.withHimBehind(Mood.Looking.copy(look = Offset(-0.7f, 0.8f)), gaze, isOnTheRight = true) else Modifier,
+        )
+        Spacer(Modifier.height(14.dp))
     }
 }
 
 @Composable
-private fun KeySection(
+private fun KeyCard(
     provider: AiProvider,
     state: KeyState,
     attempt: KeyAttempt?,
     onSave: (String) -> Unit,
     onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val draft = remember { TextFieldState() }
     val entry = remember { BringIntoViewRequester() }
@@ -116,13 +116,13 @@ private fun KeySection(
     }
     if (isTyping) KeepAboveKeyboard(entry)
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionLabel(text = stringResource(provider.section))
+    PageCard(modifier) {
+        CardTitle(text = provider.label)
         Detail(text = stringResource(provider.detail))
         StoredKey(state = state, canRemove = !isChecking, onRemove = onRemove)
         Column(
-            verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
+                .padding(top = 8.dp, bottom = 8.dp)
                 .bringIntoViewRequester(entry)
                 .onFocusChanged { isTyping = it.hasFocus },
         ) {
@@ -135,6 +135,7 @@ private fun KeySection(
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(top = 6.dp),
             ) {
                 PageButton(
                     text = stringResource(if (isChecking) R.string.keys_checking else R.string.keys_check),
@@ -146,8 +147,8 @@ private fun KeySection(
             if (attempt is KeyAttempt.Done) {
                 Text(
                     text = attempt.words(provider).asString(),
-                    style = BodyTextStyle,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
         }
@@ -186,17 +187,23 @@ private fun StoredKey(state: KeyState, canRemove: Boolean, onRemove: () -> Unit)
     }
     when (state) {
         KeyState.Missing -> Unit
-        KeyState.BuiltIn -> Text(text = stringResource(R.string.keys_built_in), style = BodyTextStyle)
+        KeyState.BuiltIn -> Text(
+            text = stringResource(R.string.keys_built_in),
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.padding(top = 10.dp),
+        )
+
         is KeyState.Saved -> FlowRow(
             horizontalArrangement = Arrangement.SpaceBetween,
             itemVerticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
         ) {
-            Text(text = stringResource(R.string.keys_saved, state.ending), style = BodyTextStyle)
+            Text(text = stringResource(R.string.keys_saved, state.ending), style = MaterialTheme.typography.titleSmall)
             PageButton(
                 text = stringResource(if (isAsking) R.string.keys_remove_sure else R.string.keys_remove),
                 onClick = { if (isAsking) onRemove() else isAsking = true },
                 enabled = canRemove,
+                isQuiet = true,
             )
         }
     }
@@ -218,12 +225,16 @@ private fun KeyField(
     OutlinedSecureTextField(
         state = draft,
         enabled = enabled,
-        textStyle = BodyTextStyle,
-        label = { Text(text = label, style = BodyTextStyle) },
+        textStyle = MaterialTheme.typography.bodyLarge,
+        label = { Text(text = label) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
         onKeyboardAction = { onDone() },
         shape = RoundedCornerShape(14.dp),
-        colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = colors.outlineVariant),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = colors.onSurface,
+            focusedLabelColor = colors.onSurface,
+            cursorColor = colors.onSurface,
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .semantics {
@@ -238,17 +249,11 @@ private fun KeyField(
 private fun GetKeyButton(provider: AiProvider) {
     val uriHandler = LocalUriHandler.current
     PageButton(
-        text = stringResource(R.string.keys_get) + " ↗",
+        text = stringResource(R.string.keys_get),
         onClick = { runCatching { uriHandler.openUri(provider.keysPage) } },
+        isQuiet = true,
     )
 }
-
-@get:StringRes
-private val AiProvider.section: Int
-    get() = when (this) {
-        AiProvider.Pangram -> R.string.keys_pangram_section
-        AiProvider.Claude -> R.string.keys_claude_section
-    }
 
 @get:StringRes
 private val AiProvider.detail: Int

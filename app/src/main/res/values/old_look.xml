@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_section_what_he_needs">WHAT HE NEEDS</string>
+    <string name="setup_open_settings">Open settings</string>
+    <string name="setup_step_key_title">A Pangram key</string>
+    <string name="setup_step_key_detail">Pangram judges the text, and it does that on an account of yours. Without a key there is no verdict.</string>
+    <string name="setup_step_key_action">Add a key</string>
+    <string name="setup_section_summoning_him">SUMMONING HIM</string>
+    <string name="setup_gesture_double_tap_title">Double tap the left-edge tab</string>
+    <string name="setup_gesture_double_tap_detail">He judges the post in the middle of your screen, even one the feed has cut short. Takes a few seconds.</string>
+    <string name="setup_section_how_he_works">HOW HE WORKS</string>
+    <string name="setup_settings_detail">How he finds the text, how much of it he checks, and how he shows he\'s reading.</string>
+    <string name="settings_section_finding">HOW HE FINDS THE TEXT</string>
+    <string name="settings_section_limit">HOW MUCH HE CHECKS</string>
+    <string name="settings_section_the_shutter">WHEN HE READS THE SCREEN</string>
+    <string name="settings_shutter_detail">A double tap on the tab reads your screen. Pick how it says so — tap one to see it play here.</string>
+    <string name="settings_shutter_none">Nothing at all</string>
+    <string name="settings_shutter_crop_marks">Crop marks</string>
+    <string name="settings_shutter_bloom">Edge bloom</string>
+    <string name="settings_shutter_highlight">Travelling highlight</string>
+    <string name="settings_shutter_stamp">Stamp</string>
+    <string name="keys_pangram_section">PANGRAM</string>
+    <string name="keys_claude_section">CLAUDE</string>
+    <string name="card_human_share_label">HUMAN</string>
+    <string name="card_meta_words">%1$,d WORDS</string>
+    <string name="card_meta_words_cut">ONLY THE FIRST %1$,d OF %2$,d WORDS</string>
+    <string name="card_view_analysis">View full analysis</string>
+    <string name="card_copy_link">Copy link</string>
+    <string name="card_clip_label">Pangram result</string>
+    <string name="stamp_ai">AI-Generated</string>
+    <string name="stamp_assisted">AI-Assisted</string>
+    <string name="stamp_human">Human-Written</string>
+    <string name="mascot_dismiss">Dismiss Deckard</string>
+</resources>

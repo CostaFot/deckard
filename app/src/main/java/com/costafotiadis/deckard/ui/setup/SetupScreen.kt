@@ -5,24 +5,23 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,34 +30,35 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.costafotiadis.deckard.R
 import com.costafotiadis.deckard.accessibility.DeckardAccessibilityService
-import com.costafotiadis.deckard.mascot.BodyTextStyle
 import com.costafotiadis.deckard.mascot.DeckardOverlayService
-import com.costafotiadis.deckard.mascot.DeckardPlate
 import com.costafotiadis.deckard.mascot.DeckardVoice
-import com.costafotiadis.deckard.mascot.DisplayTextStyle
-import com.costafotiadis.deckard.mascot.MetaTextStyle
-import com.costafotiadis.deckard.mascot.TitleTextStyle
+import com.costafotiadis.deckard.mascot.HatColor
+import com.costafotiadis.deckard.mascot.Mood
+import com.costafotiadis.deckard.mascot.SpeechBubble
+import com.costafotiadis.deckard.slop.SlopLabel
 import com.costafotiadis.deckard.ui.component.DeckardPage
 import com.costafotiadis.deckard.ui.component.Detail
+import com.costafotiadis.deckard.ui.component.DoneTick
 import com.costafotiadis.deckard.ui.component.PageButton
-import com.costafotiadis.deckard.ui.component.SectionLabel
-import com.costafotiadis.design.theme.stampInks
+import com.costafotiadis.deckard.ui.component.PageCard
+import com.costafotiadis.deckard.ui.component.RowLine
+import com.costafotiadis.deckard.ui.component.filledColors
+import com.costafotiadis.deckard.ui.component.withHimBehind
 import com.costafotiadis.textresource.asString
 
 /**
  * Hand Deckard the two permissions he can't grant himself and a key to have things judged with, start
- * him, and learn the gesture that summons him. Everything after this happens in the overlay.
+ * him, and learn how to call him. Everything after this happens in the overlay.
  *
  * It is a checklist, which is why the preferences are not on it: you work down this screen once and
  * never come back, where [com.costafotiadis.deckard.ui.settings.SettingsScreen] is the one you
@@ -85,249 +85,145 @@ internal fun SetupScreen(
         onPauseOrDispose {}
     }
 
-    Surface(modifier = Modifier.fillMaxSize()) {
-        DeckardPage {
-            Masthead()
-
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionLabel(text = stringResource(R.string.setup_section_what_he_needs))
-                Step(
-                    index = "01",
-                    title = stringResource(R.string.setup_step_screen_reading_title),
-                    detail = stringResource(R.string.setup_step_screen_reading_detail),
-                    done = isAccessibilityEnabled,
-                    action = stringResource(R.string.setup_open_settings),
-                    onAction = {
-                        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                    },
-                )
-                Step(
-                    index = "02",
-                    title = stringResource(R.string.setup_step_overlay_title),
-                    detail = stringResource(R.string.setup_step_overlay_detail),
-                    done = canDrawOverlays,
-                    action = stringResource(R.string.setup_open_settings),
-                    onAction = {
-                        context.startActivity(
-                            Intent(
-                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                Uri.fromParts("package", context.packageName, null),
-                            ),
-                        )
-                    },
-                )
-                Step(
-                    index = "03",
-                    title = stringResource(R.string.setup_step_key_title),
-                    detail = stringResource(R.string.setup_step_key_detail),
-                    done = canJudge,
-                    action = stringResource(R.string.setup_step_key_action),
-                    onAction = onOpenKeys,
-                )
-            }
-
-            StartButton(
-                running = isDeckardRunning,
-                enabled = isDeckardRunning || (canDrawOverlays && isAccessibilityEnabled && canJudge),
-                onClick = {
-                    if (isDeckardRunning) {
-                        DeckardOverlayService.stop(context)
-                        isDeckardRunning = false
-                    } else {
-                        DeckardOverlayService.start(context)
-                        isDeckardRunning = true
-                    }
-                },
+    SetupPage(
+        needs = Needs(isAccessibilityEnabled, canDrawOverlays, canJudge),
+        isRunning = isDeckardRunning,
+        onAllowReading = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+        onAllowDrawing = {
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", context.packageName, null)),
             )
-
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionLabel(text = stringResource(R.string.setup_section_summoning_him))
-                Gesture(
-                    gesture = stringResource(R.string.setup_gesture_double_tap_title),
-                    detail = stringResource(R.string.setup_gesture_double_tap_detail),
-                )
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionLabel(text = stringResource(R.string.setup_section_how_he_works))
-                Door(
-                    title = stringResource(R.string.setup_settings_title),
-                    detail = stringResource(R.string.setup_settings_detail),
-                    onClick = onOpenSettings,
-                )
-                Door(
-                    title = stringResource(R.string.setup_keys_title),
-                    detail = stringResource(R.string.setup_keys_detail),
-                    onClick = onOpenKeys,
-                )
-            }
-        }
-    }
+        },
+        onOpenKeys = onOpenKeys,
+        onOpenSettings = onOpenSettings,
+        onStartOrStop = {
+            if (isDeckardRunning) DeckardOverlayService.stop(context) else DeckardOverlayService.start(context)
+            isDeckardRunning = !isDeckardRunning
+        },
+    )
 }
 
-/**
- * The way through to another screen. It wears the same bordered box as a [Step] because it is the
- * same kind of thing — one row you press that takes you somewhere else — and the arrow is the only
- * part that says the somewhere else is inside the app rather than in Android's settings.
- */
-@Composable
-private fun Door(
-    title: String,
-    detail: String,
-    onClick: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
-        color = Color.Transparent,
-        contentColor = colors.onSurface,
-        border = BorderStroke(1.dp, colors.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(text = title, style = TitleTextStyle)
-                Detail(text = detail)
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Text(text = "→", style = TitleTextStyle, color = colors.onSurfaceVariant)
-        }
-    }
+/** What he can't do without, and whether he has it. */
+internal data class Needs(val canRead: Boolean, val canDraw: Boolean, val canJudge: Boolean) {
+    val missing: Int get() = listOf(canRead, canDraw, canJudge).count { !it }
 }
 
+/** The setup screen as it looks with these [needs] met. */
 @Composable
-private fun Masthead() {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        DeckardPlate(size = 64.dp, emojiSize = 34.sp)
-        Spacer(modifier = Modifier.width(16.dp))
-        Column {
-            Text(text = stringResource(R.string.setup_wordmark), style = DisplayTextStyle)
-            Text(
-                text = stringResource(R.string.setup_tagline),
-                style = MetaTextStyle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = DeckardVoice.CATCHPHRASE.asString(),
-                style = BodyTextStyle.copy(fontStyle = FontStyle.Italic),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-/**
- * One thing Deckard needs before he can work. He can't be started until he has them all, so they carry
- * their position, and one that is done steps back to a tick rather than shouting for attention it no
- * longer needs.
- */
-@Composable
-private fun Step(
-    index: String,
-    title: String,
-    detail: String,
-    done: Boolean,
-    action: String,
-    onAction: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    val granted = MaterialTheme.stampInks.human
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .border(1.dp, colors.outlineVariant, RoundedCornerShape(14.dp))
-            .padding(14.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(26.dp)
-                .clip(CircleShape)
-                .background(if (done) granted else Color.Transparent)
-                .border(
-                    width = 1.dp,
-                    color = if (done) granted else colors.outlineVariant,
-                    shape = CircleShape,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = if (done) "✓" else index,
-                style = MetaTextStyle.copy(fontSize = 12.sp, letterSpacing = 0.sp),
-                color = if (done) Color.White else colors.onSurfaceVariant,
-            )
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                text = title,
-                style = TitleTextStyle,
-                color = if (done) colors.onSurfaceVariant else colors.onSurface,
-            )
-            Detail(text = detail)
-            if (!done) {
-                Spacer(modifier = Modifier.height(4.dp))
-                PageButton(text = action, onClick = onAction)
-            }
-        }
-    }
-}
-
-@Composable
-private fun StartButton(
-    running: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    val background = when {
-        !enabled -> colors.outlineVariant
-        running -> Color.Transparent
-        else -> colors.primary
-    }
-    val content = when {
-        !enabled -> colors.onSurfaceVariant
-        running -> colors.onSurface
-        else -> colors.onPrimary
-    }
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        shape = RoundedCornerShape(14.dp),
-        color = background,
-        contentColor = content,
-        border = if (running && enabled) BorderStroke(1.dp, colors.onSurface) else null,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+internal fun SetupPage(
+    needs: Needs,
+    isRunning: Boolean,
+    onAllowReading: () -> Unit,
+    onAllowDrawing: () -> Unit,
+    onOpenKeys: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onStartOrStop: () -> Unit,
+) = DeckardPage { gaze ->
+    Column(Modifier.padding(start = 10.dp, top = 26.dp)) {
         Text(
-            text = stringResource(
-                if (running) R.string.setup_stop_deckard else R.string.setup_start_deckard,
-            ),
-            style = TitleTextStyle,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 16.dp),
+            text = stringResource(R.string.setup_wordmark),
+            style = MaterialTheme.typography.displayLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.semantics { heading() },
+        )
+        Text(
+            text = stringResource(R.string.setup_tagline),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+    Box(Modifier.fillMaxWidth().heightIn(min = 196.dp).padding(start = 142.dp, bottom = 12.dp), Alignment.BottomStart) {
+        SpeechBubble {
+            Text(
+                text = DeckardVoice.beforeWork(needs.missing, isRunning).asString(),
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
+            )
+        }
+    }
+    PageCard(Modifier.withHimBehind(moodWith(needs, isRunning), gaze, isOnTheRight = false)) {
+        Step(
+            title = stringResource(R.string.setup_step_screen_reading_title),
+            detail = stringResource(R.string.setup_step_screen_reading_detail),
+        ) { DoneOrButton(needs.canRead, stringResource(R.string.setup_allow), onAllowReading) }
+        RowLine()
+        Step(
+            title = stringResource(R.string.setup_step_overlay_title),
+            detail = stringResource(R.string.setup_step_overlay_detail),
+        ) { DoneOrButton(needs.canDraw, stringResource(R.string.setup_allow), onAllowDrawing) }
+        RowLine()
+        Step(
+            title = stringResource(R.string.setup_keys_title),
+            detail = stringResource(R.string.setup_keys_detail),
+            modifier = Modifier.clickable(onClick = onOpenKeys),
+        ) {
+            DoneOrButton(needs.canJudge, stringResource(R.string.setup_add_key), onOpenKeys)
+            if (needs.canJudge) Chevron()
+        }
+        RowLine()
+        Step(
+            title = stringResource(R.string.setup_settings_title),
+            modifier = Modifier.clickable(onClick = onOpenSettings),
+        ) { Chevron() }
+    }
+    Spacer(Modifier.weight(1f))
+    Text(
+        text = stringResource(R.string.setup_hint),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 14.dp),
+    )
+    StartButton(isRunning, enabled = isRunning || needs.missing == 0, onStartOrStop)
+}
+
+/** Glad when there is nothing left to do, and until then he has an eye on the list. */
+private fun moodWith(needs: Needs, isRunning: Boolean): Mood =
+    if (isRunning || needs.missing == 0) Mood.of(SlopLabel.HUMAN).copy(hat = HatColor.Blue) else Mood.Looking.copy(look = Offset(0.7f, 0.8f))
+
+/** One row of the card: something he needs, or a way through to another screen. */
+@Composable
+private fun Step(title: String, modifier: Modifier = Modifier, detail: String? = null, end: @Composable RowScope.() -> Unit) {
+    Row(
+        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 13.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            if (detail != null) Detail(detail)
+        }
+        end()
+    }
 }
 
 @Composable
-private fun Gesture(gesture: String, detail: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(text = gesture, style = TitleTextStyle.copy(fontSize = 14.sp))
-        Detail(text = detail)
+private fun DoneOrButton(isDone: Boolean, action: String, onClick: () -> Unit) {
+    if (isDone) DoneTick(stringResource(R.string.setup_done)) else PageButton(text = action, onClick = onClick)
+}
+
+@Composable
+private fun Chevron() = Icon(
+    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+    contentDescription = null,
+    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+)
+
+@Composable
+private fun StartButton(isRunning: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        shape = CircleShape,
+        colors = if (isRunning) ButtonDefaults.buttonColors(containerColor = colors.surface, contentColor = colors.onSurface) else filledColors(),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp).padding(bottom = 20.dp).heightIn(min = 60.dp),
+    ) {
+        Text(
+            text = stringResource(if (isRunning) R.string.setup_stop_deckard else R.string.setup_start_deckard),
+            style = MaterialTheme.typography.labelLarge,
+        )
     }
 }
 

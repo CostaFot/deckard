@@ -7,7 +7,6 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import com.costafotiadis.deckard.keys.AiProvider
 import com.costafotiadis.deckard.keys.KeyState
-import com.costafotiadis.deckard.shutter.ShutterEffect
 import com.costafotiadis.deckard.slop.CheckLimit
 import com.costafotiadis.deckard.slop.FindMode
 import com.costafotiadis.deckard.ui.keys.KeyAttempt
@@ -44,8 +43,7 @@ internal sealed interface Destination : NavKey {
  * of it.
  *
  * The choices are hoisted this far up because each is owned by a process-wide store
- * ([com.costafotiadis.deckard.shutter.ShutterEffectStore],
- * [com.costafotiadis.deckard.slop.FindModeStore], [com.costafotiadis.deckard.slop.CheckLimitStore])
+ * ([com.costafotiadis.deckard.slop.FindModeStore], [com.costafotiadis.deckard.slop.CheckLimitStore])
  * that is read outside the Activity too — the settings screen is one of two things looking at the same
  * value, not the place it lives. So it is with the keys
  * ([com.costafotiadis.deckard.keys.ApiKeyStore]).
@@ -62,8 +60,6 @@ internal fun DeckardApp(
     onPickFindMode: (FindMode) -> Unit,
     checkLimit: CheckLimit,
     onPickCheckLimit: (CheckLimit) -> Unit,
-    shutter: ShutterEffect,
-    onPickShutter: (ShutterEffect) -> Unit,
 ) {
     val backStack = rememberNavBackStack(Destination.Setup)
     NavDisplay(
@@ -86,8 +82,6 @@ internal fun DeckardApp(
                     onPickFindMode = onPickFindMode,
                     checkLimit = checkLimit,
                     onPickCheckLimit = onPickCheckLimit,
-                    shutter = shutter,
-                    onPickShutter = onPickShutter,
                     onBack = { backStack.removeLastOrNull() },
                 )
             }

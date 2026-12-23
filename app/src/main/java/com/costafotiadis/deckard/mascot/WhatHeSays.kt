@@ -15,10 +15,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -27,7 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -55,7 +56,7 @@ internal fun WhatHeSays(visit: Visit, actions: SpeechActions, modifier: Modifier
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 14.dp, top = 13.dp, bottom = 13.dp),
+            .padding(start = 16.dp, end = 14.dp, top = 13.dp, bottom = if (visit.answer is Answer.Setback) 13.dp else 8.dp),
     ) {
         when (val answer = visit.answer) {
             null -> Waiting(visit.how, actions)
@@ -77,7 +78,7 @@ private fun Line(text: String, modifier: Modifier = Modifier) = Text(
 private fun Waiting(how: ReadMethod, actions: SpeechActions) {
     Line(DeckardVoice.thinking(how).asString())
     Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -129,11 +130,7 @@ private fun Remark(verdict: UiSlopVerdict, actions: SpeechActions) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = 9.dp),
     )
-    FlowRow(
-        modifier = Modifier.padding(top = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
+    FlowRow(modifier = Modifier.padding(top = 7.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         verdict.dashboardLink?.let { link ->
             Word(stringResource(R.string.said_full_analysis), onClick = { actions.openAnalysis(link) })
             Word(stringResource(R.string.said_copy_link), onClick = { actions.copyLink(link) })
@@ -177,19 +174,19 @@ private fun reading(verdict: UiSlopVerdict): String {
     return if (verdict.confidence.isBlank()) read else read + " " + stringResource(R.string.said_confidence, verdict.confidence)
 }
 
-/** Something to say back to him. */
+/** Something to say back to him. It looks a bit smaller than what there is of it to hit. */
 @Composable
-private fun Word(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) = Surface(
-    onClick = onClick,
-    shape = CircleShape,
-    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    contentColor = MaterialTheme.colorScheme.onSurface,
-    modifier = modifier,
-) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelSmall,
-        color = Color.Unspecified,
-        modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
-    )
+private fun Word(text: String, onClick: () -> Unit) = CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 42.dp) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+        )
+    }
 }

@@ -2,7 +2,7 @@
     <!-- Read from the manifest and accessibility_service_config.xml, not from Kotlin. -->
     <string name="share_to_deckard_label">Judge with Deckard</string>
     <string name="accessibility_service_label">Deckard screen context</string>
-    <string name="accessibility_service_description">When you double tap Deckard\'s tab, copies the text in front of you, the part past the edges of the screen as well, so he can find the post you\'re looking at. A long post on Reddit he has to scroll through, and he puts it back where it was. The start of each piece of text goes to Claude, and the post goes to Pangram. Nothing is read until you ask.</string>
+    <string name="accessibility_service_description">When you double tap Deckard\'s hat, copies the text in front of you, the part past the edges of the screen as well, so he can find the post you\'re looking at. A long post on Reddit he has to scroll through, and he puts it back where it was. The start of each piece of text goes to Claude, and the post goes to Pangram. Nothing is read until you ask.</string>
 
     <!--
       Deckard's voice. Named by DeckardVoice, which is the only file that decides which of these he
@@ -48,68 +48,57 @@
     <string name="said_copy_link">Copy link</string>
     <string name="said_off_you_go">Off you go</string>
 
+    <!-- What he says over the setup screen, by how much is still missing. -->
+    <string name="voice_three_things_missing">Three things and I can start.</string>
+    <string name="voice_two_things_missing">Two more things and I can start.</string>
+    <string name="voice_one_thing_missing">One more thing and I can start.</string>
+    <string name="voice_ready">Ready when you are.</string>
+    <string name="voice_running">Call me when something sounds off.</string>
+
     <!--
       The setup screen. setup_wordmark is deliberately not @string/app_name: app_name is a resValue
       set per build type, so it reads "Deckard Debug" on a debug build.
     -->
     <string name="setup_wordmark">Deckard</string>
-    <string name="setup_tagline">AI-SLOP DETECTOR</string>
-    <string name="setup_section_what_he_needs">WHAT HE NEEDS</string>
+    <string name="setup_tagline">AI-slop detector</string>
     <string name="setup_step_screen_reading_title">Screen reading</string>
-    <string name="setup_step_screen_reading_detail">When you ask, he copies the text in front of you. Claude finds the post in it and Pangram judges it. In between he reads nothing.</string>
+    <string name="setup_step_screen_reading_detail">When you ask, I copy the text in front of you. Claude finds the post in it and Pangram judges it. In between I read nothing.</string>
     <string name="setup_step_overlay_title">Drawing over apps</string>
-    <string name="setup_step_overlay_detail">Lets him float above whatever you\'re reading instead of asking you to switch apps.</string>
-    <string name="setup_open_settings">Open settings</string>
-    <string name="setup_step_key_title">A Pangram key</string>
-    <string name="setup_step_key_detail">Pangram judges the text, and it does that on an account of yours. Without a key there is no verdict.</string>
-    <string name="setup_step_key_action">Add a key</string>
+    <string name="setup_step_overlay_detail">Lets me answer over whatever you\'re reading.</string>
+    <string name="setup_keys_title">Your keys</string>
+    <string name="setup_keys_detail">Pangram judges and Claude finds the text, both on accounts of yours. Without Pangram there is no verdict.</string>
+    <string name="setup_settings_title">What you can change</string>
+    <string name="setup_allow">Allow</string>
+    <string name="setup_add_key">Add</string>
+    <string name="setup_done">Done</string>
+    <string name="setup_hint">Double tap my hat on the left edge.\nI read the post in the middle of the screen.</string>
     <string name="setup_start_deckard">Start Deckard</string>
     <string name="setup_stop_deckard">Stop Deckard</string>
-    <string name="setup_section_summoning_him">SUMMONING HIM</string>
-    <string name="setup_gesture_double_tap_title">Double tap the left-edge tab</string>
-    <string name="setup_gesture_double_tap_detail">He judges the post in the middle of your screen, even one the feed has cut short. Takes a few seconds.</string>
-    <string name="setup_section_how_he_works">HOW HE WORKS</string>
-    <string name="setup_settings_title">What you can change</string>
-    <string name="setup_settings_detail">How he finds the text, how much of it he checks, and how he shows he\'s reading.</string>
-    <string name="setup_keys_title">Your keys</string>
-    <string name="setup_keys_detail">Pangram judges and Claude finds the text, both on accounts of yours.</string>
 
-    <!--
-      The settings screen. These were setup_shutter_* while the picker lived on the setup screen;
-      they name an effect, so they are the screen\'s words and never go through DeckardVoice.
-    -->
+    <!-- The settings screen. -->
     <string name="settings_title">What you can change</string>
     <string name="settings_back">Back to setup</string>
-    <string name="settings_section_finding">HOW HE FINDS THE TEXT</string>
-    <string name="settings_find_detail">He has rules for Reddit, LinkedIn and Gmail. He can\'t read any other app without Claude, so there it makes no difference what you pick.</string>
+    <string name="settings_find_title">How I find the text</string>
+    <string name="settings_find_detail">I know my way around Reddit, LinkedIn and Gmail. In any other app I need Claude, whatever you pick here.</string>
     <string name="settings_find_rules">Rules only</string>
     <string name="settings_find_rules_detail">Instant. Nothing goes to Claude.</string>
     <string name="settings_find_rules_and_claude">Rules, then Claude</string>
     <string name="settings_find_rules_and_claude_detail">Claude takes out what the rules left in. That adds about a second.</string>
-    <string name="settings_section_limit">HOW MUCH HE CHECKS</string>
-    <string name="settings_limit_detail">Pangram charges by the word. Of anything longer than this he judges only the start, and the card says so.</string>
+    <string name="settings_limit_title">The most I check at once</string>
+    <string name="settings_limit_detail">Pangram charges by the word. Of anything longer I judge only the start, and I say so.</string>
     <string name="settings_limit_words">%1$,d words</string>
     <string name="settings_limit_words_detail">At most $%1$.2f a check.</string>
     <string name="settings_limit_none">No limit</string>
     <string name="settings_limit_none_detail">All of it, whatever it costs.</string>
-    <string name="settings_section_the_shutter">WHEN HE READS THE SCREEN</string>
-    <string name="settings_shutter_detail">A double tap on the tab reads your screen. Pick how it says so — tap one to see it play here.</string>
-    <string name="settings_shutter_none">Nothing at all</string>
-    <string name="settings_shutter_crop_marks">Crop marks</string>
-    <string name="settings_shutter_bloom">Edge bloom</string>
-    <string name="settings_shutter_highlight">Travelling highlight</string>
-    <string name="settings_shutter_stamp">Stamp</string>
 
     <!--
       The screen the keys go into. What came of checking one is the screen's to say, not Deckard's, and
       it says it in plain words: somebody is there to put something right.
     -->
     <string name="keys_title">Your keys</string>
-    <string name="keys_detail">Deckard has no accounts of his own. He works on yours, and they charge you directly. A key is stored on this phone, encrypted, and goes to nobody but the service it is for.</string>
-    <string name="keys_pangram_section">PANGRAM</string>
-    <string name="keys_pangram_detail">Judges the text, so he can\'t do without it. About 5¢ for every 100 words.</string>
-    <string name="keys_claude_section">CLAUDE</string>
-    <string name="keys_claude_detail">Finds the post among everything else on your screen. Without it he only works in Reddit, LinkedIn and Gmail. A cent lasts for dozens of screens. It has to be an API key: a Claude subscription won\'t work.</string>
+    <string name="keys_detail">I have no accounts of my own. I work on yours, and they charge you directly. A key is stored on this phone, encrypted, and goes to nobody but the service it is for.</string>
+    <string name="keys_pangram_detail">Judges the text, so I can\'t do without it. About 5¢ for every 100 words.</string>
+    <string name="keys_claude_detail">Finds the post among everything else on your screen. Without it I only work in Reddit, LinkedIn and Gmail. A cent lasts for dozens of screens. It has to be an API key: a Claude subscription won\'t work.</string>
     <string name="keys_get">Get a key</string>
     <string name="keys_saved">Saved. It ends in %1$s.</string>
     <string name="keys_built_in">Built in, from local.properties.</string>
@@ -124,31 +113,12 @@
     <string name="keys_wrong_provider">That is a key for %1$s. It goes in the other box.</string>
     <string name="keys_refused">%1$s does not accept this key, so it wasn\'t saved.</string>
     <string name="keys_out_of_credit">The key is good, but there is nothing left on the account. It\'s saved, and will work once you top up.</string>
-    <string name="keys_no_model">This key can\'t use %1$s, which is what he works with. It wasn\'t saved.</string>
+    <string name="keys_no_model">This key can\'t use %1$s, which is what I work with. It wasn\'t saved.</string>
     <string name="keys_turned_down">It\'s saved, but %1$s turned it down without saying why.</string>
     <string name="keys_turned_down_with_words">It\'s saved, but %1$s turned it down: “%2$s”</string>
     <string name="keys_no_answer">%1$s didn\'t answer, so the key wasn\'t saved. Check your connection and try again.</string>
     <string name="keys_not_stored">This phone would not store the key. Try again.</string>
 
-    <!--
-      The report card. Everything Pangram authors — the headline, the confidence, the judged passage
-      — is rendered verbatim and is never a resource; these are only the words the card adds itself.
-    -->
-    <string name="card_human_share_label">HUMAN</string>
-    <string name="card_meta_words">%1$,d WORDS</string>
-    <string name="card_meta_words_cut">ONLY THE FIRST %1$,d OF %2$,d WORDS</string>
-    <string name="card_view_analysis">View full analysis</string>
-    <string name="card_copy_link">Copy link</string>
-    <string name="card_clip_label">Pangram result</string>
-
-    <!--
-      The stamp's own wording, used only when Pangram sent no headline of its own. Stored mixed-case
-      because the stamp uppercases whatever it is given, so these and Pangram's phrase go through
-      the same call.
-    -->
-    <string name="stamp_ai">AI-Generated</string>
-    <string name="stamp_assisted">AI-Assisted</string>
-    <string name="stamp_human">Human-Written</string>
-
-    <string name="mascot_dismiss">Dismiss Deckard</string>
+    <!-- What the clipboard calls the link to the detector's own page about a text. -->
+    <string name="said_clip_label">Pangram result</string>
 </resources>

@@ -13,7 +13,7 @@ import com.costafotiadis.textresource.TextResource
  *
  * He is a weary scholar and he is tired of reading machine-written prose. Deadpan, short, never
  * pleased with itself; he reports what he found and leaves you to feel about it. The states he can
- * be in carry facts ([DeckardState], [NoVerdict], [ReadMethod]) and this is the only file that
+ * be in carry facts ([Visit], [NoVerdict], [ReadMethod]) and this is the only file that
  * decides which English any of them gets — the register is one thing you can read top to bottom, so
  * it can't drift a line at a time inside a data class.
  *
@@ -31,7 +31,7 @@ import com.costafotiadis.textresource.TextResource
  */
 object DeckardVoice {
 
-    /** His one line, on the verdict that earns it and on the setup screen's masthead. */
+    /** His one line, on the verdict that earns it. */
     val CATCHPHRASE: TextResource = TextResource.simple(R.string.voice_catchphrase)
 
     /** What he says while he reads. */
@@ -48,14 +48,25 @@ object DeckardVoice {
     }
 
     /**
-     * His note in the margin of the report card. It never quotes a figure: the stamp above it
-     * already carries the human share, and a number said twice is a number you start doubting.
+     * What he makes of a text. It never quotes a figure: the human share stands right under it, and a
+     * number said twice is a number you start doubting.
      */
     fun remark(verdict: UiSlopVerdict): TextResource = when (verdict.label) {
         SlopLabel.AI -> CATCHPHRASE
         SlopLabel.ASSISTED -> TextResource.simple(R.string.voice_remark_assisted)
         SlopLabel.HUMAN -> TextResource.simple(R.string.voice_remark_human)
     }
+
+    /** What he says over the setup screen, with this many things [missing] that he can't start without. */
+    fun beforeWork(missing: Int, isRunning: Boolean): TextResource = TextResource.simple(
+        when {
+            isRunning -> R.string.voice_running
+            missing == 0 -> R.string.voice_ready
+            missing == 1 -> R.string.voice_one_thing_missing
+            missing == 2 -> R.string.voice_two_things_missing
+            else -> R.string.voice_three_things_missing
+        },
+    )
 
     /** Shown by the share target, before there is an overlay to say anything in. */
     val NOTHING_SHARED: TextResource = TextResource.simple(R.string.voice_nothing_shared)

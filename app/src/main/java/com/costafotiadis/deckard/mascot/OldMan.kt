@@ -32,7 +32,7 @@ internal fun DrawScope.behindThePost(visit: Visit, now: Float, footing: Footing,
     val eyes = Offset(footing.x, footing.ledge - 30f * density)
     val mood = Mood.Reading
         .towards(visit.moodInTheEnd, ramp(sinceAnswer, 90f, 200f))
-        .let { if (held == null) it else it.copy(look = mix(it.look, towards(held.tip, eyes), held.size)) }
+        .let { if (held == null) it else it.copy(look = mix(it.look, towards(held.tip, eyes, far = 170f * density), held.size)) }
     val shown = mix(mix(-170f, Footing.READING, up), footing.standing, stand) - duck - down * 260f
     wizard(
         at = Offset(footing.x, footing.ledge - shown * footing.unit),
@@ -88,7 +88,8 @@ internal fun eyesOpenFor(t: Float): Float {
     return (BLINKS.firstOrNull { it - HALF_A_BLINK >= at } ?: (BLINK_ROUND + BLINKS.first())) - HALF_A_BLINK - at
 }
 
-private fun blink(t: Float): Float = BLINKS.maxOf { 1f - abs(t % BLINK_ROUND - it) / HALF_A_BLINK }.coerceIn(0f, 1f)
+/** How far his eyes are shut at [t]. */
+internal fun blink(t: Float): Float = BLINKS.maxOf { 1f - abs(t % BLINK_ROUND - it) / HALF_A_BLINK }.coerceIn(0f, 1f)
 
 private const val HALF_A_BLINK = 85f
 private const val BLINK_ROUND = 6_100f
@@ -113,11 +114,9 @@ private fun reading(t: Float): Offset {
     return Offset(x, 0.35f + 0.09f * (line.toInt() % 6))
 }
 
-/** Which way to look from [eyes] to see [target], both in pixels. */
-private fun DrawScope.towards(target: Offset, eyes: Offset): Offset {
-    val far = 170f * density
-    return Offset(((target.x - eyes.x) / far).coerceIn(-1f, 1f), ((target.y - eyes.y) / far).coerceIn(-1f, 1f))
-}
+/** Which way to look from [eyes] to see [target]. Anything [far] off or further is as far as eyes can turn. */
+internal fun towards(target: Offset, eyes: Offset, far: Float): Offset =
+    Offset(((target.x - eyes.x) / far).coerceIn(-1f, 1f), ((target.y - eyes.y) / far).coerceIn(-1f, 1f))
 
 private const val CLIMBS_AFTER = 210f
 private const val LEAVES_THE_EDGE_IN = 170f
