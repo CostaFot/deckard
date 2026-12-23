@@ -310,6 +310,8 @@ they name an effect, they are not something he says, so they never go through `D
        authors or judge positions: that prompt got 16 of 39 runs right through the API. The one
        question it is asked now gets 19 of 21 LinkedIn screens, in 0.8 s. **Test a prompt change
        through the API with thinking off**; the same prompt through Claude Code looked fine.
+       `screenshots/picker/check.py` does that on the 21 saved screens. It is gitignored with them,
+       because they are other people's posts, so it is only in Costa's main checkout.
 - `DetectSlopUseCase.prepare()` runs Pangram's model check and opens the connection while Claude is
   still answering, which is worth about 0.8 s on the first check.
 - `AnthropicService` has an OkHttp client of its own. The shared one puts Pangram's key on every
@@ -440,9 +442,8 @@ nothing ever collected, in a product whose only surface is an overlay with no Ac
 
 ## Board
 
-This repo is the Linear project **deckard** on Costa's public board
-(https://www.costafotiadis.com/board/). The `board` skill has the commands. Issues for this repo
-carry that project and one area label (`android`).
+This repo is the Linear project **deckard** on Costa's board, which is private. The `board` skill has
+the commands. Issues for this repo carry that project and one area label (`android`).
 
 **All future work lives there, not in this file.** No TODO sections, no roadmaps, no "next session"
 lists on disk — a plan is an issue's description, a roadmap is issues in the project. Follow-ups (a
