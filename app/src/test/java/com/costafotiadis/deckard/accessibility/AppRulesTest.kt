@@ -352,6 +352,20 @@ class AppRulesTest {
     }
 
     @Test
+    fun `Google Maps gives the reply of an owner without the name over it`() {
+        val owner = "Premier Inn London County Hall hotel (Owner)"
+        val nodes = arrayOf(
+            node(owner),
+            node("2 months ago"),
+            node(null, "Thank you for coming.", type = "android.widget.FrameLayout"),
+            node("Thank you for coming.", depth = 1),
+        )
+
+        assertEquals(listOf("2 months ago", "Thank you for coming."), read(MAPS, *nodes))
+        assertEquals(listOf(owner, "2 months ago", "Thank you for coming."), read("com.example", *nodes))
+    }
+
+    @Test
     fun `there is no post without rules for the app or when its screen looks different`() {
         val feed = arrayOf(list(), row(300, 2300), words("Somebody wrote this and it is long enough", 300, 2300))
 

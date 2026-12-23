@@ -89,7 +89,7 @@ internal class TextPiece(
 internal class ListRow(val top: Int, val bottom: Int, val isPage: Boolean = false)
 
 /**
- * Turns the nodes of a window into [ScreenText]. Only [postByRules] and [withoutAnswers] know one app
+ * Turns the nodes of a window into [ScreenText]. Only [postByRules] and [withoutExtras] know one app
  * from another.
  *
  * - A node can carry two texts, what it draws and what it tells a screen reader, and the longer one
@@ -106,7 +106,7 @@ internal class ListRow(val top: Int, val bottom: Int, val isPage: Boolean = fals
  */
 internal fun screenText(screen: ScreenNodes): ScreenText {
     val pieces = mutableListOf<TextPiece>()
-    for (piece in TextReader(screen.withoutAnswers()).readAll().filterNot { it.isPicture }) {
+    for (piece in TextReader(screen.withoutExtras()).readAll().filterNot { it.isPicture }) {
         val last = pieces.lastOrNull()
         if (last != null && piece.continues(last)) pieces[pieces.lastIndex] = last + piece else pieces += piece
     }

@@ -29,6 +29,12 @@ internal fun postByRules(app: String, pieces: List<TextPiece>, middle: Int): Rul
 internal fun viewLeftOutBy(app: String): String? = if (app == GMAIL) "$GMAIL:id/conversation_webview" else null
 
 /**
+ * These nodes without what an app puts around a text that would be taken for a part of it, or for a text of
+ * its own. Google Maps is the only one it is known for.
+ */
+internal fun ScreenNodes.withoutExtras(): ScreenNodes = if (app == MAPS) withoutAnswers().withoutOwners() else this
+
+/**
  * These nodes without what the author of a review in Google Maps ticked on a form about the place, "Food: 5"
  * or "Wait time: No wait". In a list of reviews that comes in one text with the review, and can be enough
  * to make one of a few words long enough to judge, but only the review itself has its language named.
@@ -37,8 +43,7 @@ internal fun viewLeftOutBy(app: String): String? = if (app == GMAIL) "$GMAIL:id/
  *
  * On the page of a single review every answer is a text of its own ([isAnswerIn]).
  */
-internal fun ScreenNodes.withoutAnswers(): ScreenNodes {
-    if (app != MAPS) return this
+private fun ScreenNodes.withoutAnswers(): ScreenNodes {
     val kept = mutableListOf<NodeText>()
     var box: NodeText? = null
     for ((i, node) in nodes.withIndex()) {
@@ -51,7 +56,21 @@ internal fun ScreenNodes.withoutAnswers(): ScreenNodes {
     return copy(nodes = kept)
 }
 
-/** Whether this is a review in Google Maps, which [ScreenNodes.withoutAnswers] leaves with nothing else in it. */
+/**
+ * These nodes without the name over the reply of an owner in Google Maps, "The Savoy (Owner)". Under it is
+ * when they replied, and then the reply, in a box that says the same. Claude takes a long name for a text of
+ * its own, and with the photos of a review in the middle of the screen it was the text nearest to there.
+ */
+private fun ScreenNodes.withoutOwners(): ScreenNodes {
+    val owners = nodes.windowed(4).withIndex().filter { (_, lines) ->
+        val (name, sent, box, reply) = lines
+        name.depth == box.depth && sent.depth == box.depth && box.type == FRAME &&
+            reply.depth > box.depth && reply.text != null && reply.text == box.description
+    }.map { it.index }
+    return copy(nodes = nodes.filterIndexed { i, _ -> i !in owners })
+}
+
+/** Whether this is a review in Google Maps, which [ScreenNodes.withoutExtras] leaves with nothing else in it. */
 internal fun NodeText.isReview(app: String): Boolean = app == MAPS && withLanguage != null
 
 /** Whether this is an answer to a form, "Food: 5", in a [box] that says it with other punctuation: "Food, 5". */
@@ -165,6 +184,8 @@ private const val REDDIT = "com.reddit.frontpage"
 private const val LINKEDIN = "com.linkedin.android"
 private const val GMAIL = "com.google.android.gm"
 private const val MAPS = "com.google.android.apps.maps"
+
+private const val FRAME = "android.widget.FrameLayout"
 
 private const val COUNT = """-?[\d.,]+[kKmM]?"""
 private val CARD = Regex(
