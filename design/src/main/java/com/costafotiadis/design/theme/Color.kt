@@ -4,49 +4,37 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
 /*
- * Deckard's palette: a marked-up document. Paper ground, ink text, and a verdict printed like a
- * rubber stamp.
- *
- * Ink and paper invert with the theme, which is what makes the overlay work: the mascot's plate is
- * drawn in ink, so it is near-black over a light app and near-white over a dark one, in contrast
- * either way. There are no accent roles here — everything structural is ink on paper, and the only
- * colour in the product is the stamp.
+ * Deckard's palette: an afternoon sky by day and a starry one by night, with cards on it that he can look
+ * over the top of. The one accent is the blue of his hat. What he makes of a text has colours of its own,
+ * and those are the hat's business: they are drawn, not themed, and are the same by day and by night.
  */
 
-internal val PaperLight = Color(0xFFFAFAF7)
-internal val InkLight = Color(0xFF14181F)
-internal val InkMutedLight = Color(0xFF5A6472)
-internal val HairlineLight = Color(0xFFE3E4DF)
+internal val HatBlue = Color(0xFF3D4796)
+internal val HatBlueByNight = Color(0xFF5260BE)
+internal val White = Color(0xFFFFFFFF)
 
-internal val PaperDark = Color(0xFF15181D)
-internal val InkDark = Color(0xFFECEEF0)
-internal val InkMutedDark = Color(0xFF98A1AE)
-internal val HairlineDark = Color(0xFF272C34)
+internal val InkByDay = Color(0xFF1C2036)
+internal val MutedByDay = Color(0xFF5D6581)
+internal val LineByDay = Color(0xFFE4E8F4)
+internal val ChipByDay = Color(0xFFE9ECF6)
+internal val PaleBlue = Color(0xFFDCE2F8)
+
+internal val InkByNight = Color(0xFFF1F2F8)
+internal val MutedByNight = Color(0xFFB2B9D2)
+internal val LineByNight = Color(0xFF3D4674)
+internal val CardByNight = Color(0xFF2A3259)
+internal val SpeechByNight = Color(0xFF23283D)
+internal val ChipByNight = Color(0xFF333A57)
+
+internal val WrongByDay = Color(0xFFB3301F)
+internal val WrongByNight = Color(0xFFFF9C8C)
 
 /**
- * The three inks a verdict can be stamped in.
- *
- * Material gives you one [error][androidx.compose.material3.ColorScheme.error] role and no success
- * or warning counterpart, so a three-way judgement has nowhere honest to sit in the scheme —
- * borrowing `error`/`tertiary`/`secondary` for it would be a naming lie. They ride alongside the
- * scheme instead, provided by [AppTheme] off the same `useDarkTheme` so they can never disagree
- * with it.
+ * What is behind the cards: a colour at the [top] of the screen on its way to one at the [bottom], and stars
+ * in it at night. It is no role of the Material scheme, which knows backgrounds of one colour only.
  */
 @Immutable
-data class StampInks(
-    val ai: Color,
-    val assisted: Color,
-    val human: Color,
-)
+data class Sky(val top: Color, val bottom: Color, val hasStars: Boolean)
 
-internal val LightStampInks = StampInks(
-    ai = Color(0xFFD93A1E),
-    assisted = Color(0xFFB5791A),
-    human = Color(0xFF1B7A57),
-)
-
-internal val DarkStampInks = StampInks(
-    ai = Color(0xFFFF6A4D),
-    assisted = Color(0xFFE0A33C),
-    human = Color(0xFF35C08A),
-)
+internal val SkyByDay = Sky(top = Color(0xFFC3D2F5), bottom = Color(0xFFE7ECFB), hasStars = false)
+internal val SkyByNight = Sky(top = Color(0xFF0D1124), bottom = Color(0xFF171D3C), hasStars = true)

@@ -8,107 +8,103 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.graphics.Color
 
 /**
- * Deckard's register expressed as a Material scheme, so stock components inherit it instead of
- * having it hand-plumbed onto them at every call site: paper is the surface, ink is what sits on it,
- * and the hairline that edges every card is the outline. Nothing here is an accent — ink is also the
- * primary, because the one filled control in the product is drawn in it.
+ * Deckard's look as a Material scheme, so that stock components inherit it and nothing has to be handed to
+ * them where they are used. A card is the surface, what he says over another app is
+ * `surfaceContainerLow`, the chips on that are `surfaceContainerHigh`, and the blue of his hat is the
+ * primary. The background is the lower end of the [Sky], for a page that has not drawn it yet.
  */
-private val LightColors = lightColorScheme(
-    primary = InkLight,
-    onPrimary = PaperLight,
-    primaryContainer = HairlineLight,
-    onPrimaryContainer = InkLight,
-    secondary = InkMutedLight,
-    onSecondary = PaperLight,
-    secondaryContainer = HairlineLight,
-    onSecondaryContainer = InkLight,
-    tertiary = InkMutedLight,
-    onTertiary = PaperLight,
-    tertiaryContainer = HairlineLight,
-    onTertiaryContainer = InkLight,
-    error = LightStampInks.ai,
-    onError = PaperLight,
-    errorContainer = Color(0xFFFBE2DC),
-    onErrorContainer = Color(0xFF7A1B0C),
-    background = PaperLight,
-    onBackground = InkLight,
-    surface = PaperLight,
-    onSurface = InkLight,
-    surfaceVariant = HairlineLight,
-    onSurfaceVariant = InkMutedLight,
-    outline = InkMutedLight,
-    outlineVariant = HairlineLight,
-    scrim = Color(0xFF000000),
-    inverseSurface = InkLight,
-    inverseOnSurface = PaperLight,
-    inversePrimary = PaperLight,
-    surfaceDim = Color(0xFFDFDFD9),
-    surfaceBright = Color(0xFFFFFFFF),
-    surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFFBFBF9),
-    surfaceContainer = Color(0xFFF2F2EE),
-    surfaceContainerHigh = Color(0xFFECECE7),
-    surfaceContainerHighest = Color(0xFFE6E6E1),
+private val ByDay = lightColorScheme(
+    primary = HatBlue,
+    onPrimary = White,
+    primaryContainer = PaleBlue,
+    onPrimaryContainer = InkByDay,
+    inversePrimary = PaleBlue,
+    secondary = MutedByDay,
+    onSecondary = White,
+    secondaryContainer = ChipByDay,
+    onSecondaryContainer = InkByDay,
+    tertiary = HatBlue,
+    onTertiary = White,
+    tertiaryContainer = PaleBlue,
+    onTertiaryContainer = InkByDay,
+    error = WrongByDay,
+    onError = White,
+    background = SkyByDay.bottom,
+    onBackground = InkByDay,
+    surface = White,
+    onSurface = InkByDay,
+    surfaceVariant = ChipByDay,
+    onSurfaceVariant = MutedByDay,
+    surfaceTint = HatBlue,
+    surfaceDim = ChipByDay,
+    surfaceBright = White,
+    surfaceContainerLowest = White,
+    surfaceContainerLow = White,
+    surfaceContainer = White,
+    surfaceContainerHigh = ChipByDay,
+    surfaceContainerHighest = ChipByDay,
+    outline = MutedByDay,
+    outlineVariant = LineByDay,
+    inverseSurface = InkByDay,
+    inverseOnSurface = White,
 )
 
-private val DarkColors = darkColorScheme(
-    primary = InkDark,
-    onPrimary = PaperDark,
-    primaryContainer = HairlineDark,
-    onPrimaryContainer = InkDark,
-    secondary = InkMutedDark,
-    onSecondary = PaperDark,
-    secondaryContainer = HairlineDark,
-    onSecondaryContainer = InkDark,
-    tertiary = InkMutedDark,
-    onTertiary = PaperDark,
-    tertiaryContainer = HairlineDark,
-    onTertiaryContainer = InkDark,
-    error = DarkStampInks.ai,
-    onError = PaperDark,
-    errorContainer = Color(0xFF4A1B10),
-    onErrorContainer = Color(0xFFFFD7CD),
-    background = PaperDark,
-    onBackground = InkDark,
-    surface = PaperDark,
-    onSurface = InkDark,
-    surfaceVariant = HairlineDark,
-    onSurfaceVariant = InkMutedDark,
-    outline = InkMutedDark,
-    outlineVariant = HairlineDark,
-    scrim = Color(0xFF000000),
-    inverseSurface = InkDark,
-    inverseOnSurface = PaperDark,
-    inversePrimary = PaperDark,
-    surfaceDim = PaperDark,
-    surfaceBright = Color(0xFF363C45),
-    surfaceContainerLowest = Color(0xFF0E1115),
-    surfaceContainerLow = Color(0xFF1A1E24),
-    surfaceContainer = Color(0xFF1E222A),
-    surfaceContainerHigh = Color(0xFF262B33),
-    surfaceContainerHighest = Color(0xFF2F343D),
+private val ByNight = darkColorScheme(
+    primary = HatBlueByNight,
+    onPrimary = White,
+    primaryContainer = HatBlue,
+    onPrimaryContainer = InkByNight,
+    inversePrimary = HatBlue,
+    secondary = MutedByNight,
+    onSecondary = CardByNight,
+    secondaryContainer = ChipByNight,
+    onSecondaryContainer = InkByNight,
+    tertiary = HatBlueByNight,
+    onTertiary = White,
+    tertiaryContainer = HatBlue,
+    onTertiaryContainer = InkByNight,
+    error = WrongByNight,
+    onError = CardByNight,
+    background = SkyByNight.bottom,
+    onBackground = InkByNight,
+    surface = CardByNight,
+    onSurface = InkByNight,
+    surfaceVariant = LineByNight,
+    onSurfaceVariant = MutedByNight,
+    surfaceTint = HatBlueByNight,
+    surfaceDim = SpeechByNight,
+    surfaceBright = LineByNight,
+    surfaceContainerLowest = SkyByNight.top,
+    surfaceContainerLow = SpeechByNight,
+    surfaceContainer = CardByNight,
+    surfaceContainerHigh = ChipByNight,
+    surfaceContainerHighest = LineByNight,
+    outline = MutedByNight,
+    outlineVariant = LineByNight,
+    inverseSurface = InkByNight,
+    inverseOnSurface = CardByNight,
 )
 
-private val LocalStampInks = staticCompositionLocalOf { LightStampInks }
+private val LocalSky = staticCompositionLocalOf { SkyByDay }
 
 @Composable
 fun AppTheme(
     useDarkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
-    CompositionLocalProvider(LocalStampInks provides if (useDarkTheme) DarkStampInks else LightStampInks) {
+    CompositionLocalProvider(LocalSky provides if (useDarkTheme) SkyByNight else SkyByDay) {
         MaterialTheme(
-            colorScheme = if (useDarkTheme) DarkColors else LightColors,
+            colorScheme = if (useDarkTheme) ByNight else ByDay,
+            typography = DeckardTypography,
             content = content,
         )
     }
 }
 
-/** The verdict inks that go with the current [AppTheme], reached the way the colour scheme is. */
-val MaterialTheme.stampInks: StampInks
+/** The sky that goes with the current [AppTheme], reached the way the colour scheme is. */
+val MaterialTheme.sky: Sky
     @Composable
     @ReadOnlyComposable
-    get() = LocalStampInks.current
+    get() = LocalSky.current

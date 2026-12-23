@@ -31,6 +31,24 @@
     <string name="voice_turned_down_with_words">%1$s turned me away. It said: “%2$s”</string>
 
     <!--
+      What he writes on the page, each in one word he can spell: Lettering.kt has the letters he knows.
+      The lettering on the pencil is a brand on a pencil, not something he says.
+    -->
+    <string name="mark_ai">Slop</string>
+    <string name="mark_assisted">Mixed</string>
+    <string name="mark_human">Human</string>
+    <string name="pencil_stamp" translatable="false">DECKARD  2B</string>
+
+    <!-- The rest of what he says is the detector's, and what there is to say back to him. -->
+    <string name="said_human_share">%1$d%% human</string>
+    <string name="said_read">Pangram %1$s read %2$,d words.</string>
+    <string name="said_read_start">Pangram %1$s read only the first %2$,d of %3$,d words.</string>
+    <string name="said_confidence">%1$s confidence.</string>
+    <string name="said_full_analysis">Full analysis</string>
+    <string name="said_copy_link">Copy link</string>
+    <string name="said_off_you_go">Off you go</string>
+
+    <!--
       The setup screen. setup_wordmark is deliberately not @string/app_name: app_name is a resValue
       set per build type, so it reads "Deckard Debug" on a debug build.
     -->
