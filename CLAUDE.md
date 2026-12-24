@@ -375,8 +375,11 @@ key does not go through `DeckardVoice`: somebody is there to put something right
           (`WindowReader.readOn`), so it adds nothing to the wait. Which of it is the same text is told from
           how the page is built: the paragraphs of a text sit side by side in one box and what goes around it
           sits in others. A second question to Claude was tried on 90 pages, took longer and did worse. With
-          several texts on the screen the next name or button is where one ends, so an article that opens
-          with somebody's comments can come out cut short (COS-507 has the pages that do).
+          several texts on the screen the next name or button is where one ends. A question, an answer or a
+          comment is told from the rest of its page by saying who wrote it and when, as the ones next to it
+          do (`findPosts`). What Claude calls a notice stays out along with the rest of its box, such as
+          Wikipedia's request to donate. Firefox says less than Chrome: a link has no address, plain boxes
+          are left out, and a heading is one only in the words that are read out (`roleOf`).
         - **A long post on Reddit** (`LongPost`, `LiveList`): that app says no more than it draws, so the list
           is scrolled to where the post starts, then to where it ends, and back to where it was. A picture of
           the window (`Still`) hides it from Android 14 on; before that it can be seen. A read of a list that
@@ -390,12 +393,15 @@ key does not go through `DeckardVoice`: somebody is there to put something right
           has a say in what comes before the first paragraph, since it took the last line of a story for a
           link now and then. About 800 words a second from the top of a post and half that from further
           down, and after 12 seconds it gives up (COS-506).
-- **`screenshots/picker/check.py` scores all of this** on 239 saved screens, by running the app's own
-  code on them (`SavedScreensTest`) and asking Claude three times about each: 238 came out right every
+- **`screenshots/picker/check.py` scores all of this** on 259 saved screens, by running the app's own
+  code on them (`SavedScreensTest`) and asking Claude three times about each: 256 came out right every
   time on 2026-12-24, half of the answers in under 0.7 s, for under ten cents. **Run it after touching a
   prompt, a rule or `ScreenText.kt`.** A prompt tried through Claude Code instead looks fine when it is
-  not. The screens are other people's posts, so they are gitignored and only in Costa's main checkout;
-  the ones that need no Claude also run with the unit tests there, and CI skips them.
+  not. Its answers differ a little from one time to the next, so before blaming a change for a screen that
+  is wrong once in three times, ask about it on `main` as well. A few more words in the prompt for one kind
+  of page made several others worse, which is why notices are dealt with in the code. The screens are other
+  people's posts, so they are gitignored and only in Costa's main checkout; the ones that need no Claude
+  also run with the unit tests there, and CI skips them.
 - A browser works out what a page says only once somebody asks, so `readWindow()` keeps asking until
   the page is no longer one big empty box, and the service empties its node cache before every read:
   it listens to events only while it scrolls a list and while he is at a post, so nothing else would tell it

@@ -9,9 +9,10 @@ import com.costafotiadis.deckard.accessibility.together
 /**
  * What a [PostPicker] makes of a screen: the [pieces] of the text in the middle, and whether that is the
  * only text there ([isAlone]). No pieces means that it could not name any, which happens with a long
- * article as well, when there is a table, some code or a run of links in the middle.
+ * article as well, when there is a table, some code or a run of links in the middle. [notice] is what the
+ * screen says about cookies, a subscription or a donation, which is never part of the text.
  */
-data class PickedText(val pieces: List<ScreenTextItem>, val isAlone: Boolean) {
+data class PickedText(val pieces: List<ScreenTextItem>, val isAlone: Boolean, val notice: List<ScreenTextItem> = emptyList()) {
 
     /** What there is of it on the screen. */
     val text: String get() = pieces.joinToString("\n\n") { it.text }

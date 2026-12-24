@@ -125,12 +125,19 @@ internal class WindowReader(private val root: AccessibilityNodeInfo, private val
     }
 
     private fun readAll(node: LiveNode, isOver: () -> Boolean) {
-        if (isBesideTheText(node.copy.role) && !node.info.isVisibleToUser || node.copy.depth >= MAX_DEPTH) return
+        if (isBesideTheText(node.copy.role) && !node.info.isVisibleToUser && !node.isCodeInALine() || node.copy.depth >= MAX_DEPTH) return
         for (place in 0..<node.info.childCount) {
             if (isOver()) return
             node.at(place)?.let { readAll(it, isOver) }
         }
     }
+
+    /**
+     * Whether this is code with words right next to it, which makes it part of a sentence. Chrome says what it is
+     * on the node itself, but Firefox has that in another one inside.
+     */
+    private fun LiveNode.isCodeInALine(): Boolean = copy.role == CODE && parent != null &&
+        listOf(place - 1, place + 1).any { it in 0..<parent.info.childCount && parent.at(it)?.copy?.role == FIREFOX_WORDS }
 
     /** What is at this [place] in the node, read now if it was not on the screen. */
     private fun LiveNode.at(place: Int): LiveNode? = inside[place] ?: info.childWithAllInside(place)?.let { copy(it, place, parent = this) }
@@ -185,15 +192,8 @@ internal class WindowReader(private val root: AccessibilityNodeInfo, private val
         return text.substring(spans.minOf(text::getSpanStart), spans.maxOf(text::getSpanEnd))
     }
 
-    /**
-     * What a browser takes this for. Chrome and Firefox each have an extra for it, and Firefox gives a
-     * heading none but says "heading level 2" to be read out, in the language of the phone.
-     */
-    private fun AccessibilityNodeInfo.role(): String? {
-        val role = extras.getCharSequence(CHROME_ROLE) ?: extras.getCharSequence(FIREFOX_ROLE)
-        val hasLevel = extras.getCharSequence(ROLE_READ_OUT)?.any { it in '1'..'6' } == true
-        return role?.toString() ?: "heading".takeIf { isHeading || hasLevel }
-    }
+    private fun AccessibilityNodeInfo.role(): String? =
+        roleOf(extras.getCharSequence(CHROME_ROLE) ?: extras.getCharSequence(FIREFOX_ROLE), extras.getCharSequence(ROLE_READ_OUT), isHeading)
 
     /** The child at this [index], along with as much of what is in it as Android will send in one go. */
     private fun AccessibilityNodeInfo.childWithAllInside(index: Int): AccessibilityNodeInfo? =
@@ -235,10 +235,21 @@ internal class WindowReader(private val root: AccessibilityNodeInfo, private val
         const val CHROME_ROLE = "AccessibilityNodeInfo.chromeRole"
         const val FIREFOX_ROLE = "AccessibilityNodeInfo.geckoRole"
         const val ROLE_READ_OUT = "AccessibilityNodeInfo.roleDescription"
+        const val FIREFOX_WORDS = "text leaf"
         const val LINK_ADDRESS = "AccessibilityNodeInfo.targetUrl"
         const val PAGE_LEFT = "AccessibilityNodeInfo.unclippedLeft"
         const val PAGE_TOP = "AccessibilityNodeInfo.unclippedTop"
         const val PAGE_RIGHT = "AccessibilityNodeInfo.unclippedRight"
         const val PAGE_BOTTOM = "AccessibilityNodeInfo.unclippedBottom"
     }
+}
+
+/**
+ * What a browser takes a node for. Chrome and Firefox each have an extra that has a name for it. With a heading
+ * Firefox leaves that empty, and only says "heading level 2" to be [readOut], in the language of the phone.
+ */
+internal fun roleOf(named: CharSequence?, readOut: CharSequence?, isHeading: Boolean): String? = when {
+    !named.isNullOrEmpty() -> named.toString()
+    isHeading || readOut?.any { it in '1'..'6' } == true -> "heading"
+    else -> null
 }

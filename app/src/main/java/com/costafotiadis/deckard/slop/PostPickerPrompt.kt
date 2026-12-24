@@ -85,13 +85,14 @@ internal object PostPickerPrompt {
      */
     fun textInTheMiddle(answer: ApiClaudeScreen, screen: ScreenText): PickedText? {
         val texts = texts(answer, screen)
+        val notice = answer.notice.mapNotNull { screen.items.getOrNull(it - 1) }
         val middle = screen.height / 2
         val text = texts.lastOrNull { text -> middle in text.minOf { it.top }..text.maxOf { it.bottom } }
             ?: texts.filter { it.first().top <= middle + HEADER_SHARE * screen.height }.maxByOrNull { it.first().top }
             ?: texts.minByOrNull { it.first().top }
             ?: emptyList()
-        val isCovered = if (text.isEmpty()) answer.screen == ApiClaudeScreenKind.Notice else text.isBehind(answer.notice, screen)
-        return if (isCovered) null else PickedText(text, isAlone = answer.screen == ApiClaudeScreenKind.OneText)
+        val isCovered = if (text.isEmpty()) answer.screen == ApiClaudeScreenKind.Notice else text.isBehind(notice, screen)
+        return if (isCovered) null else PickedText(text, isAlone = answer.screen == ApiClaudeScreenKind.OneText, notice)
     }
 
     /**
@@ -99,13 +100,12 @@ internal object PostPickerPrompt {
      * goes on saying what is behind one. A box between two paragraphs takes up the middle as well, but
      * hides nothing.
      */
-    private fun List<ScreenTextItem>.isBehind(notice: List<Int>, screen: ScreenText): Boolean {
-        val pieces = notice.mapNotNull { screen.items.getOrNull(it - 1) }
+    private fun List<ScreenTextItem>.isBehind(notice: List<ScreenTextItem>, screen: ScreenText): Boolean {
         val middle = screen.height / 2
         val gap = (NOTICE_GAP_SHARE * screen.height).toInt()
-        val isInTheMiddle = pieces.any { it.top <= middle && it.bottom >= middle - gap } &&
-            pieces.any { it.bottom >= middle && it.top <= middle + gap }
-        return isInTheMiddle && any { text -> pieces.any { it.top < text.bottom && text.top < it.bottom } }
+        val isInTheMiddle = notice.any { it.top <= middle && it.bottom >= middle - gap } &&
+            notice.any { it.bottom >= middle && it.top <= middle + gap }
+        return isInTheMiddle && any { text -> notice.any { it.top < text.bottom && text.top < it.bottom } }
     }
 
     /**
@@ -113,14 +113,15 @@ internal object PostPickerPrompt {
      * all belong to it. In a chat or a list each is a text of its own, and so is any piece with labels
      * around it or known to be whole. Everywhere else the ones that follow each other are one text, since
      * another cannot start without its author in between. It is apps that put labels in with a text, and
-     * web pages do not, so there an answer that names some is taken for a slip.
+     * web pages do not, so there an answer that names some is taken for a slip. So is a piece it names both as
+     * text and as part of a notice.
      */
     private fun texts(answer: ApiClaudeScreen, screen: ScreenText): List<List<ScreenTextItem>> {
         val whole = screen.items.indices.filter { screen.items[it].isWhole }.map { it + 1 }
         val inPage = screen.items.indices.filter { screen.items[it].inPage }.map { it + 1 }
         val labelled = answer.labelled.associateBy { it.piece } - whole - inPage
         val alone = labelled.keys + whole
-        val pieces = (answer.pieces + answer.labelled.map { it.piece }).filter { it - 1 in screen.items.indices }.distinct().sorted()
+        val pieces = (answer.pieces + answer.labelled.map { it.piece } - answer.notice.toSet()).filter { it - 1 in screen.items.indices }.distinct().sorted()
         val texts = pieces.fold(emptyList<List<Int>>()) { texts, piece ->
             val last = texts.lastOrNull()
             val goesOn = last != null && piece !in alone && last.last() !in alone && when (answer.screen) {

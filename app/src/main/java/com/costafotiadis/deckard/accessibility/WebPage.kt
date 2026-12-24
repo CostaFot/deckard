@@ -24,32 +24,41 @@ class WebPage internal constructor(screen: ScreenNodes) {
         pieces = boxes.firstOrNull { it.node.isPage(screen.app) && it.hasSomethingOnScreen }?.let { piecesOf(it, boxes) }.orEmpty()
         host = pieces.asSequence().flatMap { it.boxes }.mapNotNull { it.address?.host() }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
         pieces.forEach(PagePiece::countItself)
+        findPosts(boxes)
     }
 
     /**
      * The whole of the text that the pieces [onScreen] are part of, or null when none of them are on this
      * page. [isAlone] says whether it is the only text on the screen: then the parts of it can be apart,
      * with pictures and adverts in between. Otherwise the next name or button is where it ends, and it is
-     * the one in the middle of the screen if the pieces turn out to be of more than one.
+     * the one in the middle of the screen if the pieces turn out to be of more than one. Nothing of a
+     * [notice] is in it.
      */
-    fun wholeText(onScreen: List<ScreenTextItem>, isAlone: Boolean): String? {
-        val picked = piecesFrom(onScreen.flatMap { it.nodes })
-        val text = if (isAlone) picked else picked.ofOneText()
-        return if (text.isEmpty()) null else whole(text, isAlone, MAX_LEADS).joined()
+    fun wholeText(onScreen: List<ScreenTextItem>, isAlone: Boolean, notice: List<ScreenTextItem> = emptyList()): String? {
+        val lines = piecesFrom(notice.flatMap { it.nodes })
+        val picked = piecesFrom(onScreen.flatMap { it.nodes }).filterNot { it.isTitleOf(lines) }
+        leaveOut(lines - picked.toSet(), picked)
+        val posts = picked.groupBy { it.post }.values
+            .sortedWith(compareBy({ post -> post.none { it.isWorthEnding } }, { post -> post.minOf { it.distanceTo(middle) } }))
+        val texts = posts.asSequence().map { whole(it.ofOneText(), isAlone, MAX_LEADS) }
+        return (texts.firstOrNull { it.first().post != null || it.words() >= SHORT_TEXT_WORDS } ?: texts.firstOrNull())?.joined()
     }
 
     /**
      * The long text around the middle of the screen, or null when there is none. It is for when nobody
      * could name a text on the screen, which is also how it goes with a table, some code or a run of links
-     * in the middle of an article.
+     * in the middle of an article. Nothing of a [notice] is in it.
      */
-    fun textAround(): String? = pieces
-        .filter { it.isOnScreen && it.isProse && !it.isHeading && it in areaAround(listOf(it)).pieces }
-        .sortedBy { it.distanceTo(middle) }
-        .take(NEAREST)
-        .map { whole(listOf(it), isAlone = true, leads = 0) }
-        .firstOrNull { text -> text.filter { it.box.role == PARAGRAPH }.words() >= LONG_TEXT_WORDS }
-        ?.joined()
+    fun textAround(notice: List<ScreenTextItem> = emptyList()): String? {
+        leaveOut(piecesFrom(notice.flatMap { it.nodes }), picked = emptyList())
+        return pieces
+            .filter { it.isOnScreen && it.isProse && !it.isHeading && it in areaAround(listOf(it)).pieces }
+            .sortedBy { it.distanceTo(middle) }
+            .take(NEAREST)
+            .map { whole(listOf(it), isAlone = true, leads = 0) }
+            .firstOrNull { text -> text.filter { it.box.role == PARAGRAPH }.words() >= LONG_TEXT_WORDS }
+            ?.joined()
+    }
 
     /**
      * All of the [post] that the rules for an app found on the screen, or null when it is not on this page.
@@ -67,6 +76,23 @@ class WebPage internal constructor(screen: ScreenNodes) {
         val article = whole(picked, isAlone = true, MAX_LEADS)
         return article.map { it.text }.let { RulesPost(pieces = it, text = article.joined(), certain = it) }
     }
+
+    /**
+     * Marks everything that belongs to a [notice], of which only the part on the screen is known: a request to
+     * donate can be longer than that. It is all that shares a box with a piece of it and with none of the
+     * text, which is what was [picked], or else whatever is on the screen besides. A box with more in it than any
+     * notice says has some of the text in it too.
+     */
+    private fun leaveOut(notice: List<PagePiece>, picked: List<PagePiece>) {
+        val others = picked.ifEmpty { pieces.filter { it.isOnScreen && it !in notice } }.flatMapTo(mutableSetOf()) { it.box.upwards }
+        val boxes = notice.mapNotNullTo(mutableSetOf()) { piece ->
+            piece.box.upwards.takeWhile { it !in others && it.proseWords <= LONGEST_NOTICE_WORDS }.lastOrNull()
+        }
+        pieces.forEach { piece -> piece.isNotice = piece in notice || piece.box.upwards.any { it in boxes } }
+    }
+
+    /** Whether this is the title of a [notice] that was taken for a text: a few words in one box with a line of it. */
+    private fun PagePiece.isTitleOf(notice: List<PagePiece>): Boolean = !isProse && notice.any { it !== this && it.place === place && !it.isLoose }
 
     private fun piecesFrom(nodes: List<Int>): List<PagePiece> = nodes.toSet().let { numbers -> pieces.filter { it.isFrom(numbers) } }
 
@@ -99,15 +125,19 @@ class WebPage internal constructor(screen: ScreenNodes) {
         return (picked + if (rest.words() >= SHORT_TEXT_WORDS) rest else text).distinct().sortedBy { it.index }
     }
 
-    /** The smallest box around [picked] that has the text in it, and the pieces there that can be part of it. */
+    /**
+     * The smallest box around [picked] that has the text in it, and the pieces there that can be part of it. It never
+     * goes past the post they are in, and what is in another post is not part of it.
+     */
     private fun areaAround(picked: List<PagePiece>): Area {
-        val inner = picked.map { it.place }.innermost()
-        val outer = inner.upwards.firstOrNull { it.role == ARTICLE } ?: inner.upwards.firstOrNull { it.role == MAIN } ?: inner.upwards.last()
+        val post = picked.first().post
+        val inner = picked.map { it.place }.innermost().let { if (post == null || post in it.upwards) it else post }
+        val outer = post ?: inner.upwards.firstOrNull { it.role == ARTICLE } ?: inner.upwards.firstOrNull { it.role == MAIN } ?: inner.upwards.last()
         var box = inner
         for (next in inner.upwards.takeWhile { it !== outer } + outer) {
             if (next.proseWords > box.proseWords * MUCH_MORE + FEW_WORDS) box = next
         }
-        return Area(box, pieces.filter { it.isIn(box) && !it.isCode && it.linked < ALL_LINKS })
+        return Area(box, pieces.filter { it.isIn(box) && it.post === post && !it.isNotice && !it.isCode && it.linked < ALL_LINKS })
     }
 
     /**
@@ -138,8 +168,8 @@ class WebPage internal constructor(screen: ScreenNodes) {
     private fun ends(places: Set<Box>, certain: List<PagePiece>, picked: List<PagePiece>, area: Area, isAlone: Boolean): IntRange {
         val around = places.flatMapTo(mutableSetOf()) { it.upwards }
         val ends = pieces.filter { piece ->
-            piece.place in around && piece !in picked && area.box in piece.box.upwards &&
-                (startsAnother(piece) || !isAlone && !piece.isCode && !piece.isSetIn && (piece.isLoose || startsEntry(piece)))
+            piece.place in around && area.box in piece.box.upwards && piece.post === certain.first().post &&
+                (startsAnother(piece) || piece !in picked && !isAlone && !piece.isCode && !piece.isSetIn && (piece.isLoose || startsEntry(piece)))
         }.map { it.index }
         val first = certain.minOf { it.index }
         val last = certain.maxOf { it.index }
@@ -207,10 +237,19 @@ class WebPage internal constructor(screen: ScreenNodes) {
             pieces.asSequence().drop(piece.index + 1).take(ENTRY_PIECES).any { it.box.role == PARAGRAPH && entry in it.box.upwards }
     }
 
-    private fun isTitleOfAnother(piece: PagePiece): Boolean {
-        if (piece.linked < ALL_LINKS || piece.box.role !in TITLES) return false
-        val address = piece.boxes.first().address ?: return false
-        return '#' !in address && address.host() == host
+    /** A title in a list of terms is always that of an entry. Any other can also be the heading of a part of this text. */
+    private fun isTitleOfAnother(piece: PagePiece): Boolean = piece.isLinkedTitle && (piece.box.role == TERM || leadsToThisSite(piece) && !isHeadingOfPart(piece))
+
+    private fun leadsToThisSite(piece: PagePiece): Boolean = piece.boxes.first().address?.let { '#' !in it && it.host() == host } == true
+
+    /**
+     * Whether a [title] with a link only heads a part of the page and leads to where there is more about it, which
+     * is how a round-up is built. A post also has a name or a date in the box it is in, and a teaser is short.
+     */
+    private fun isHeadingOfPart(title: PagePiece): Boolean {
+        val part = title.box.upwards.firstOrNull { it.proseWords > 0 } ?: return false
+        return part.proseWords >= SHORT_TEXT_WORDS && !part.hasDate && !part.hasName &&
+            pieces.none { it.isLinkedTitle && it.box !== title.box && part in it.box.upwards && leadsToThisSite(it) }
     }
 
     private fun isDateOfAnother(piece: PagePiece): Boolean = piece.isLinks && piece.words <= FEW_WORDS_WITH_DATE && piece.boxes.any { box ->
@@ -242,6 +281,45 @@ private class Box(val node: NodeText, val number: Int?, val parent: Box?) {
 
     /** How many pieces there are in it. */
     var pieces = 0
+
+    /** Whether it holds all of one post out of several: an answer, a comment, an entry on a front page. */
+    var isPost = false
+
+    /** The buttons in it and the short links, which can be somebody's name, and how many times it says when something was posted. */
+    val controls = mutableSetOf<String>()
+    var hasName = false
+    var hasDate = false
+
+    /**
+     * Tells the posts in it apart, if that is what is side by side in there. What makes something a post is that
+     * it says who wrote it and when, and what makes it one of several is that the others next to it do so too. Two
+     * can also be the halves of one article, so with no more than that they have to be entries of a list, or have
+     * a button in common. An entry on its own is the only comment there is on the post it is in.
+     */
+    fun findPosts() {
+        val told = inside.filter { it.proseWords > 0 && it.role !in AROUND && it.role !in SET_IN }
+        val signed = told.filter { it.hasDate && it.hasName }
+        if (signed.isEmpty() || signed.size * 2 < told.size) return
+        val areEntries = signed.all { it.role in LIST_ENTRIES || it.role == ARTICLE }
+        val arePosts = when (signed.size) {
+            1 -> areEntries && upwards.any { it.isPost }
+            2 -> areEntries || signed[0].controls.any { it in signed[1].controls }
+            else -> true
+        }
+        if (arePosts) signed.forEach { it.isPost = true }
+    }
+}
+
+/**
+ * Marks the [boxes] that hold a post of their own. Most sites only show it by who wrote one and when
+ * ([Box.findPosts]). Others say it: with articles that are next to each other, or with a button that has all of a
+ * review in it.
+ */
+private fun findPosts(boxes: List<Box>) {
+    boxes.forEach(Box::findPosts)
+    val articles = boxes.filter { it.role == ARTICLE }.groupBy { it.parent?.upwards?.firstOrNull { box -> box.role == ARTICLE } }.values
+    articles.filter { nextToEachOther -> nextToEachOther.count { it.proseWords > 0 } > 1 }.flatten().forEach { it.isPost = true }
+    boxes.filter { it.role in BUTTONS && it.hasDate && it.proseWords > 0 }.forEach { it.isPost = true }
 }
 
 /** A paragraph, a heading, or any other stretch of text on a page, made up of the text of [boxes]. */
@@ -262,6 +340,9 @@ private class PagePiece(val index: Int, val text: String, val boxes: List<Box>, 
 
     val words = text.countWords()
 
+    /** The post it is in, out of several on the page. It is only known once all of them have been counted. */
+    val post: Box? by lazy { box.upwards.firstOrNull { it.isPost } }
+
     /** How much of it is links. */
     val linked: Float = boxes.map { it to it.node.longerText().orEmpty().countWords() }.let { said ->
         said.filter { it.first.isLink }.sumOf { it.second }.toFloat() / said.sumOf { it.second }.coerceAtLeast(1)
@@ -271,26 +352,38 @@ private class PagePiece(val index: Int, val text: String, val boxes: List<Box>, 
     val isProse = words >= PROSE_WORDS && !isLinks && !isCode
     val isHeading = box.role == HEADING
     val isText = isProse && !isHeading
+    val isLinkedTitle = linked >= ALL_LINKS && box.role in TITLES
     val isSetIn = box.upwards.any { it.role in SET_IN }
     val isButton = box.role in BUTTONS
     val isInButton = box.upwards.any { it.role in BUTTONS }
-    val isName = linked >= ALL_LINKS && words <= NAME_WORDS
+    private val hasLink = linked > 0 && box.upwards.none { it.role == HEADING }
+    val isName = hasLink && linked >= ALL_LINKS && words <= NAME_WORDS
     val isOnScreen = boxes.any { it.number != null && it.node.readable }
 
+    /** A paragraph that names a few things with a link on each. It can be anywhere in a text, unlike one long link. */
+    private val isListOfLinks = box.role == PARAGRAPH && words > NAME_WORDS &&
+        boxes.mapNotNull { box -> box.upwards.firstOrNull { it.role == LINK } }.distinct().size > 1
+
     /** Something that goes between two texts and has no place in the middle of one. */
-    val isLoose = linked >= ALL_LINKS && !isHeading || isButton || words < SENTENCE_WORDS && box.role !in BLOCKS
+    val isLoose = linked >= ALL_LINKS && !isHeading && !isListOfLinks || isButton || words < SENTENCE_WORDS && box.role !in BLOCKS
     val isWorthEnding = isProse || words >= SENTENCE_WORDS && box.role in PARAGRAPHS
     var startsAnother: Boolean? = null
+    var isNotice = false
 
     private val Box.isLink get() = upwards.any { it.role == LINK } || inside.isNotEmpty() && inside.all { it.role == LINK }
     private val Box.isInCode get() = upwards.any { it.role == CODE && it !== this@PagePiece.box }
 
     fun isIn(other: Box): Boolean = box.upwards.takeWhile { it !== other }.none { it.role in AROUND || it.role in SET_IN } && other in box.upwards
 
-    /** Whether any of its text is that of the nodes with these [numbers], or of what is in them or around them. */
+    /**
+     * Whether any of its text is that of the nodes with these [numbers], or of what is in them or around them. A box
+     * that only has a label is not saying what is in it.
+     */
     fun isFrom(numbers: Set<Int>): Boolean = boxes.any { box ->
-        box.upwards.any { it.number in numbers } || box.inside.any { it.hasOneOf(numbers) }
+        box.upwards.any { it.number in numbers && it.says(box) } || box.inside.any { it.hasOneOf(numbers) }
     }
+
+    private fun Box.says(other: Box): Boolean = this === other || other.node.longerText().orEmpty().squash() in node.longerText().orEmpty().squash()
 
     private fun Box.hasOneOf(numbers: Set<Int>): Boolean = number in numbers || inside.any { it.hasOneOf(numbers) }
 
@@ -299,9 +392,22 @@ private class PagePiece(val index: Int, val text: String, val boxes: List<Box>, 
 
     fun distanceTo(middle: Int): Int = maxOf(top - middle, middle - bottom, 0)
 
+    /** Whether it says when something was posted. A heading can have a date too, but that is what comes after it. */
+    val isDate = !isHeading && !isSetIn && words <= FEW_WORDS_WITH_DATE && boxes.any { box ->
+        box.upwards.takeWhile { it.role !in BLOCKS }.take(DATE_BOXES).any { it.role == TIME || it.node.longerText().orEmpty().squash().let { said -> said.split(' ').size <= DATE_WORDS && said.isDate() } }
+    }
+
     /** Adds it to what the boxes around it know about what is in them. */
     fun countItself() {
-        box.upwards.forEach { it.pieces++ }
+        for (box in box.upwards) {
+            box.pieces++
+            if (isDate) {
+                box.hasDate = true
+            } else if (hasLink && words <= NAME_WORDS || isInButton) {
+                box.hasName = true
+            }
+            if (isInButton) box.controls += text
+        }
         if (!isProse) return
         for (box in box.upwards) {
             box.proseWords += words
@@ -326,6 +432,8 @@ private fun boxesOf(nodes: List<NodeText>): List<Box> {
  * The text of a [page], put back together into paragraphs the way [screenText] does it, but by its boxes.
  * What has no size on a web page is hidden there. An app says that of anything that is out of sight. A line
  * break, or a space between two links, can be a node of its own that says nothing, and keeps two words apart.
+ * What a box says that is less than there is in it is a label that nobody can see: Stack Overflow has "question
+ * and answers" around all of a page.
  */
 private fun piecesOf(page: Box, boxes: List<Box>): List<PagePiece> {
     val isWeb = page.node.type == WEB_PAGE
@@ -336,7 +444,9 @@ private fun piecesOf(page: Box, boxes: List<Box>): List<PagePiece> {
         val own = node.longerText()?.takeIf { node.readable && (hasSize || !isWeb && node.beyond) }?.let {
             TextPiece(it, node.pageTop, node.pageBottom, listOf(numbers.getValue(box)), inPage = isWeb, isPicture = node.isPicture)
         }
-        return own.orWhatIsInside(box.inside.flatMap(::read))
+        val inside = box.inside.flatMap(::read)
+        val isLabel = isWeb && own != null && inside.filterNot { it.isPicture }.sumOf { it.text.length } > own.text.length
+        return if (isLabel) inside else own.orWhatIsInside(inside)
     }
 
     fun paragraphOf(node: Int) = boxes[node].upwards.firstOrNull { it.role in BLOCKS }
@@ -382,10 +492,11 @@ private const val HEADING = "heading"
 private const val PARAGRAPH = "paragraph"
 private const val ARTICLE = "article"
 private const val MAIN = "main"
-private const val CODE = "code"
+internal const val CODE = "code"
 private const val TIME = "time"
+private const val TERM = "term"
 private val BUTTONS = setOf("button", "pushbutton")
-private val TITLES = setOf(HEADING, "term")
+private val TITLES = setOf(HEADING, TERM)
 private val LIST_ENTRIES = setOf("listItem", "listitem")
 private val BULLETS = setOf("listMarker", "list item marker")
 private val PARAGRAPHS = setOf(PARAGRAPH, "blockquote") + LIST_ENTRIES
@@ -423,8 +534,10 @@ private const val PROSE_WORDS = 12
 private const val NAME_WORDS = 6
 private const val DATE_WORDS = 7
 private const val FEW_WORDS_WITH_DATE = 25
+private const val DATE_BOXES = 3
 private const val SHORT_TEXT_WORDS = 50
 private const val LONG_TEXT_WORDS = 200
+private const val LONGEST_NOTICE_WORDS = 400
 private const val STRAY_WORDS = 60
 private const val SMALL_GAP_PIECES = 4
 private const val SMALL_GAP_WORDS = 30

@@ -130,6 +130,15 @@ class PostPickerPromptTest {
     }
 
     @Test
+    fun `what it names as part of a notice is no text`() {
+        val screen = screen("Maybe later" to 100..200, "Please give" to 350..500, "The post" to 1000..1400)
+        val picked = PostPickerPrompt.textInTheMiddle(ApiClaudeScreen(OneText, listOf(1, 2), listOf(2, 3), emptyList()), screen)
+
+        assertEquals("The post", picked?.text)
+        assertEquals(listOf("Maybe later", "Please give"), picked?.notice?.map { it.text })
+    }
+
+    @Test
     fun `a notice away from the middle or in between two paragraphs hides nothing`() {
         val atTheEdges = screen("Get our app" to 0..200, "The post" to 210..2300, "We use cookies" to 1900..2100, "Accept" to 2150..2300)
         assertEquals("The post", pick(atTheEdges, 2, notice = listOf(1, 3, 4)))

@@ -169,6 +169,18 @@ class PickedPostScreenTextReaderTest {
     }
 
     @Test
+    fun `leaves out of the rest of the page what Claude says is a notice`() = runTest {
+        givenScreen(ANY_APP.copy(rest = PageReader { PAGE }))
+        val (notice, text) = PARAGRAPHS.take(2).mapIndexed { i, paragraph -> listOf(ScreenTextItem(paragraph, 0, 90, nodes = listOf(i + 1))) }
+
+        picker.picked = Result.Success(PickedText(text, isAlone = true, notice))
+        assertText(PARAGRAPHS.drop(1).joinToString("\n\n"))
+
+        picker.picked = Result.Success(PickedText(emptyList(), isAlone = true, notice))
+        assertText(PARAGRAPHS.drop(1).joinToString("\n\n"))
+    }
+
+    @Test
     fun `finds the text of a page when Claude could not name any of it`() = runTest {
         givenScreen(ANY_APP.copy(rest = PageReader { PAGE }))
         picker.picked = Result.Success(PickedText(emptyList(), isAlone = false))

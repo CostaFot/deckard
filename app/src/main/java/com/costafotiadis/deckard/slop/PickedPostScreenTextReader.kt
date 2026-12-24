@@ -82,7 +82,7 @@ class PickedPostScreenTextReader @Inject constructor(
     }
 
     private fun WebPage.wholeOf(picked: PickedText): String? =
-        if (picked.pieces.isEmpty()) textAround() else wholeText(picked.pieces, picked.isAlone)
+        if (picked.pieces.isEmpty()) textAround(picked.notice) else wholeText(picked.pieces, picked.isAlone, picked.notice)
 
     /** Where the part of this [text] of a page is that can be seen. */
     private fun ScreenText.placeOf(text: String): TextPlace? =

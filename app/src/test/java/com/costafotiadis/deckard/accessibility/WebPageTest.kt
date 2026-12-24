@@ -96,6 +96,173 @@ class WebPageTest {
     }
 
     @Test
+    fun `tells a question, an answer and a comment apart by the name and the date that each of them has`() {
+        val question = box("section", prose("Question"), prose("More of it"), *signed("jane"), box("list", remark("Remark one", "mary"), remark("Remark two", "anna")))
+        val answer = box("section", prose("Answer"), prose("Rest of it"), *signed("john"), box("list", remark("Reply one", "jane"), remark("Reply two", "john")))
+        val answers = box("section", heading("2 Answers"), answer, box("section", prose("Last answer"), *signed("anna")))
+        fun wholeOf(start: String, isAlone: Boolean) = browser(box("landmark", question, answers), scrolledTo = start).whole(start, isAlone)
+
+        for (isAlone in listOf(true, false)) {
+            assertEquals(listOf("Question", "More of it"), wholeOf("Question", isAlone))
+            assertEquals(listOf("Answer", "Rest of it"), wholeOf("Rest of it", isAlone))
+            assertEquals(listOf("Reply one"), wholeOf("Reply one", isAlone))
+            assertEquals(listOf("Last answer"), wholeOf("Last answer", isAlone))
+        }
+    }
+
+    @Test
+    fun `takes the only comment on an answer for a post of its own`() {
+        val answer = { start: String, author: String, reply: String -> box("section", prose(start), *signed(author), box("list", remark(reply, "mary"))) }
+        val answers = box("section", answer("Answer", "john", "Reply one"), answer("Last answer", "anna", "Reply two"))
+        fun wholeOf(start: String) = browser(box("landmark", answers), scrolledTo = start).whole(start, isAlone = true)
+
+        assertEquals(listOf("Answer"), wholeOf("Answer"))
+        assertEquals(listOf("Reply one"), wholeOf("Reply one"))
+    }
+
+    @Test
+    fun `a label around a part of the page does not stand for everything in it`() {
+        val page = browser(
+            PageNode("landmark", "questions and answers", inside = listOf(comment("jane", "First"), comment("john", "Second", words = 200))),
+            scrolledTo = "questions",
+        )
+        val picked = page.items.filter { it.text.startsWith("questions") || it.text.startsWith("First") }
+
+        assertEquals(2, picked.size)
+        assertEquals(listOf("First"), WebPage(page.nodes).wholeText(picked, isAlone = true).starts())
+    }
+
+    @Test
+    fun `takes the post in the middle when more than one was picked`() {
+        val page = browser(
+            box("section", box("section", prose("First"), *signed("jane")), box("section", prose("Second", words = 200), *signed("john"))),
+            scrolledTo = "First",
+        )
+        val both = page.items.filter { it.text.startsWith("First") || it.text.startsWith("Second") }
+
+        assertEquals(listOf("Second"), WebPage(page.nodes).wholeText(both, isAlone = true).starts())
+    }
+
+    @Test
+    fun `does not take the two halves of an article for posts when there is a card with a date in each`() {
+        val card = { title: String -> box("genericContainer", link(title, "$SITE/card"), text("staticText", "2 December 2026")) }
+        val page = browser(
+            box("article", box("section", prose("First"), card("One card")), box("section", prose("Second"), card("Another card"))),
+            scrolledTo = "First",
+        )
+
+        assertEquals(listOf("First", "Second"), page.whole("First", isAlone = true))
+    }
+
+    @Test
+    fun `takes articles side by side for posts, also when one of them is a line and no more`() {
+        val page = browser(
+            box("main", box("article", text("paragraph", "How do I do this")), box("article", prose("First")), box("article", prose("Second"))),
+            scrolledTo = "How",
+        )
+        val both = page.items.filter { it.text.startsWith("How") || it.text.startsWith("First") }
+
+        assertEquals(listOf("First"), WebPage(page.nodes).wholeText(both, isAlone = true).starts())
+        assertEquals(listOf("How do I do this"), page.whole("How", isAlone = true))
+    }
+
+    @Test
+    fun `takes a button with all of a review in it for a post`() {
+        val review = { text: String -> box("button", text("staticText", "Posted: 11 June, 2017"), prose(text), text("staticText", "17 people found this funny")) }
+        val page = browser(box("main", review("First"), review("Second")), scrolledTo = "First")
+        val picked = page.items.filterNot { it.text.startsWith("Second") }
+
+        assertEquals(listOf("First"), WebPage(page.nodes).wholeText(picked, isAlone = false).starts())
+    }
+
+    @Test
+    fun `starts a post at the date above it when that was picked along with it`() {
+        val date = { time: String -> box("section", link("23 December 2026 at $time", "$SITE/$time")) }
+        val page = browser(box("main", prose("First"), date("11:47"), prose("Second"), date("09:12"), prose("Third")), scrolledTo = "23 December 2026 at 11:47")
+        val picked = page.items.filter { it.text.endsWith("11:47") || it.text.startsWith("Second") }
+
+        assertEquals(2, picked.size)
+        assertEquals(listOf("Second"), WebPage(page.nodes).wholeText(picked, isAlone = true).starts())
+    }
+
+    @Test
+    fun `nothing of a notice is in the text, not even what is off the screen`() {
+        val notice = box("section", prose("Please"), prose("Give"), box("section", text("staticText", "Maybe later")))
+        val page = browser(box("main", notice, box("section", prose("First", words = 20))), scrolledTo = "Maybe later")
+        val (button, text) = listOf("Maybe later", "First").map { start -> page.items.filter { it.text.startsWith(start) } }
+
+        assertEquals(listOf("Please", "Give", "Maybe later", "First"), WebPage(page.nodes).wholeText(text, isAlone = true).starts())
+        assertEquals(listOf("First"), WebPage(page.nodes).wholeText(text, isAlone = true, notice = button).starts())
+    }
+
+    @Test
+    fun `a notice takes no more than itself out of a box with the rest of the article in it`() {
+        val signUp = box("section", prose("Subscribe", words = 20))
+        val page = browser(
+            box("article", box("section", prose("First")), box("section", signUp, prose("Second", words = 250), prose("Third", words = 250))),
+            scrolledTo = "First",
+        )
+        val (text, notice) = listOf("First", "Subscribe").map { start -> page.items.filter { it.text.startsWith(start) } }
+
+        assertEquals(listOf("First", "Second", "Third"), WebPage(page.nodes).wholeText(text, isAlone = true, notice).starts())
+    }
+
+    @Test
+    fun `the title of a notice is not the text when it was taken for it`() {
+        val notice = box("section", text("staticText", "The internet is changing."), prose("Please"), box("button", text("staticText", "Donate")))
+        val page = browser(box("main", notice, box("section", prose("First", words = 20))), scrolledTo = "The internet")
+        val title = page.items.filter { it.text.startsWith("The internet") }
+        val lines = page.items.filter { it.text.startsWith("Please") || it.text == "Donate" }
+
+        assertEquals(listOf("Please", "First"), WebPage(page.nodes).wholeText(title, isAlone = true).starts())
+        assertNull(WebPage(page.nodes).wholeText(title, isAlone = true, notice = lines))
+    }
+
+    @Test
+    fun `a notice is not the text around the middle of the screen either`() {
+        val page = browser(box("main", box("section", prose("Please", words = 150), prose("Give", words = 150))), scrolledTo = "Please")
+
+        assertEquals(listOf("Please", "Give"), WebPage(page.nodes).textAround().starts())
+        assertNull(WebPage(page.nodes).textAround(notice = page.items))
+    }
+
+    @Test
+    fun `goes on past a paragraph that is a few links and nothing else`() {
+        val links = box("paragraph", link("One talk about something or other", "$OTHER_SITE/one"), text("staticText", " | "), link("Another talk", "$OTHER_SITE/two"))
+        val page = browser(box("article", prose("First"), links, prose("Second")), scrolledTo = "First")
+
+        assertEquals(listOf("First", "Second"), page.whole("First", isAlone = false))
+    }
+
+    @Test
+    fun `takes all of a round-up, where every heading leads to a story on the same site`() {
+        val part = { title: String, text: String -> box("genericContainer", heading(title, "$SITE/$title"), prose(text)) }
+        val page = browser(
+            box("main", heading("The year"), text("staticText", "17 December 2026"), part("one", "First"), part("two", "Second"), part("three", "Third")),
+            scrolledTo = "Second",
+        )
+
+        assertEquals(listOf("First", "Second", "Third"), page.whole("Second", isAlone = true).filterNot { it in listOf("one", "two", "three") })
+    }
+
+    @Test
+    fun `ends a post at the title of the next one when each is in a box with a date`() {
+        val post = { title: String, text: String -> box("genericContainer", heading(title, "$SITE/$title"), text("staticText", "17 December 2026"), prose(text)) }
+        val page = browser(box("main", post("one", "First"), post("two", "Second"), post("three", "Third")), scrolledTo = "Second")
+
+        assertEquals(listOf("Second"), page.whole("Second", isAlone = true))
+    }
+
+    @Test
+    fun `keeps the entries of a list of links apart, wherever they lead`() {
+        val entry = { title: String, text: String -> arrayOf(box("term", link(title, "$OTHER_SITE/$title")), box("definition", prose(text, words = 200))) }
+        val page = browser(box("definitionList", *entry("one", "First"), *entry("two", "Second")), scrolledTo = "First")
+        val both = page.items.filter { it.text.startsWith("First") || it.text.startsWith("Second") }
+
+        assertEquals(listOf("First"), WebPage(page.nodes).wholeText(both, isAlone = true).starts())
+    }
+
+    @Test
     fun `keeps to the text in the middle when the pieces turn out to be of two`() {
         val page = browser(comment("jane", "First", words = 20), comment("john", "Second", words = 200), scrolledTo = "First")
         val onScreen = page.items.filter { it.text.startsWith("First") || it.text.startsWith("Second") }
@@ -217,6 +384,14 @@ class WebPageTest {
         *paragraphs.map { prose(it, words) }.toTypedArray(),
     )
 
+    /** What Stack Overflow has below a post. */
+    private fun signed(author: String) = arrayOf(
+        box("button", text("staticText", "Share")),
+        box("section", text("staticText", "answered 2 December 2026 at 10:04"), link(author, "$SITE/user/$author")),
+    )
+
+    private fun remark(start: String, author: String) = box("listitem", prose(start), box("section", link(author, "$SITE/user/$author"), text("staticText", "2 December 2026 at 10:04")))
+
     private fun prose(start: String, words: Int = PARAGRAPH_WORDS) = text("paragraph", start + FILLING.repeat(words))
 
     private fun heading(text: String, address: String? = null) =
@@ -262,6 +437,7 @@ class WebPageTest {
 
     private companion object {
         const val SITE = "https://example.com"
+        const val OTHER_SITE = "https://example.org"
         const val FILLING = " word"
         const val PARAGRAPH_WORDS = 90
         const val WORDS_ON_A_LINE = 8
