@@ -18,6 +18,7 @@ class WebPage internal constructor(private val screen: ScreenNodes) {
     private val middle = screen.height / 2
     private val pieces: List<PagePiece>
     private val host: String?
+    private val postInTheMiddle: Box?
 
     init {
         val boxes = boxesOf(screen.cutShort().nodes)
@@ -25,23 +26,39 @@ class WebPage internal constructor(private val screen: ScreenNodes) {
         host = pieces.asSequence().flatMap { it.boxes }.mapNotNull { it.address?.host() }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
         pieces.forEach(PagePiece::countItself)
         findPosts(boxes)
+        postInTheMiddle = boxes.lastOrNull { it.isPost && it.isOnScreen && middle in it.node.top..it.node.bottom && screen.width / 2 in it.node.left..it.node.right }
     }
 
     /**
      * The whole of the text that the pieces [onScreen] are part of, or null when none of them are on this
      * page. [isAlone] says whether it is the only text on the screen: then the parts of it can be apart,
      * with pictures and adverts in between. Otherwise the next name or button is where it ends, and it is
-     * the one in the middle of the screen if the pieces turn out to be of more than one. Nothing of a
-     * [notice] is in it.
+     * the one in the middle of the screen if the pieces turn out to be of more than one, or if that is in a post
+     * that none of them are from. Nothing of a [notice] is in it.
      */
     fun wholeText(onScreen: List<ScreenTextItem>, isAlone: Boolean, notice: List<ScreenTextItem> = emptyList()): PageText? {
         val lines = piecesFrom(notice.flatMap { it.nodes })
-        val picked = piecesFrom(onScreen.flatMap { it.nodes }).filterNot { it.isTitleOf(lines) }
-        leaveOut(lines - picked.toSet(), picked)
+        val named = piecesFrom(onScreen.flatMap { it.nodes }).filterNot { it.isTitleOf(lines) }
+        leaveOut(lines - named.toSet(), named)
+        val picked = if (isAlone || named.isEmpty()) named else ofPostInTheMiddle(named).ifEmpty { named }
         val posts = picked.groupBy { it.post }.values
             .sortedWith(compareBy({ post -> post.none { it.isWorthEnding } }, { post -> post.minOf { it.distanceTo(middle) } }))
         val texts = posts.asSequence().map { whole(it.ofOneText(), isAlone, MAX_LEADS) }
         return (texts.firstOrNull { it.first().post != null || it.words() >= SHORT_TEXT_WORDS } ?: texts.firstOrNull())?.asPageText(lines, picked)
+    }
+
+    /**
+     * What was [named] of the post that the middle of the screen is in, or else what can be seen of its text, which is
+     * above the tags and buttons when those are in the middle. It is empty when there is no such post. A review that
+     * starts on the screen can also show nothing but a picture, with all of its text cut off.
+     */
+    private fun ofPostInTheMiddle(named: List<PagePiece>): List<PagePiece> {
+        val post = postInTheMiddle ?: return emptyList()
+        val own = named.filter { post in it.box.upwards }
+        if (own.any { it.isPartOfText }) return own
+        val text = pieces.filter { it.post === post && it.isText && it in areaAround(listOf(it)).pieces }
+        val isCutOff = post.node.pageTop >= 0 && text.words() >= SHORT_TEXT_WORDS
+        return text.filter { it.isOnScreen }.ifEmpty { if (isCutOff) text.take(1) else emptyList() }
     }
 
     /**
@@ -146,11 +163,11 @@ class WebPage internal constructor(private val screen: ScreenNodes) {
         val certain = picked.filter { it.isText && it in area.pieces }.ifEmpty { picked.filter { it.isProse } }.ifEmpty { picked }
         val places = placesOf(certain, area, isAlone, picked)
         val between = ends(places, certain, picked, area, isAlone)
-        val sameText = area.pieces.filter { it.index in between && it.place in places && !it.isLinks }
+        val sameText = area.pieces.filter { it.index in between && it.place in places && (!it.isLinks || it.isAmongLines) }
         val kept = (sameText + certain).distinct().sortedBy { it.index }.withoutStrays(certain)
-        val text = if (kept.any { it.isProse && it !in certain }) kept else picked
+        val text = if (kept.any { it.isPartOfText && it !in certain }) kept else picked
 
-        if (text.filter { it.isText && it in area.pieces }.words() >= SHORT_TEXT_WORDS) return text.trimmed()
+        if (text.filter { it.isPartOfText && it in area.pieces }.words() >= SHORT_TEXT_WORDS) return text.trimmed()
         val next = if (leads > 0) textNextTo(picked, places, area, isAlone) else null
         val rest = next?.let { whole(listOf(it), isAlone, leads - 1) }.orEmpty()
         return (picked + if (rest.words() >= SHORT_TEXT_WORDS) rest else text).distinct().sortedBy { it.index }
@@ -200,7 +217,7 @@ class WebPage internal constructor(private val screen: ScreenNodes) {
         val around = places.flatMapTo(mutableSetOf()) { it.upwards }
         val ends = pieces.filter { piece ->
             piece.place in around && area.box in piece.box.upwards && piece.post === certain.first().post &&
-                (startsAnother(piece) || piece !in picked && !isAlone && !piece.isCode && !piece.isSetIn && (piece.isLoose || startsEntry(piece)))
+                (startsAnother(piece) || piece !in picked && !isAlone && !piece.isCode && !piece.isSetIn && (piece.isLoose && !piece.isAmongLines || startsEntry(piece)))
         }.map { it.index }
         val first = certain.minOf { it.index }
         val last = certain.maxOf { it.index }
@@ -230,7 +247,7 @@ class WebPage internal constructor(private val screen: ScreenNodes) {
         val stretches = mutableListOf<MutableList<PagePiece>>()
         for (piece in this) {
             val last = stretches.lastOrNull()
-            if (last != null && gapBetween(last.last(), piece).filterNot { it.isInButton }.isSmall()) last += piece else stretches += mutableListOf(piece)
+            if (last != null && gapBetween(last.last(), piece).filterNot { it.isInButton || it.isAmongLines }.isSmall()) last += piece else stretches += mutableListOf(piece)
         }
         return stretches.filter { stretch -> stretch.any { it in certain } || stretch.filter { it.isProse }.words() >= STRAY_WORDS }.flatten()
     }
@@ -321,6 +338,13 @@ private class Box(val node: NodeText, val number: Int?, val parent: Box?) {
     /** Whether it holds all of one post out of several: an answer, a comment, an entry on a front page. */
     var isPost = false
 
+    /**
+     * The first to the last sentence that is right in it, by number, if it has line breaks between them. That is how
+     * a site shows what somebody typed into a box, and then all that is in between is by them too.
+     */
+    var lines: IntRange? = null
+    val hasLineBreaks by lazy { inside.any { it.node.isLineBreak } }
+
     /** The buttons in it and the short links, which can be somebody's name, and how many times it says when something was posted. */
     val controls = mutableSetOf<String>()
     var hasName = false
@@ -405,7 +429,15 @@ private class PagePiece(val index: Int, val text: String, val boxes: List<Box>, 
 
     /** Something that goes between two texts and has no place in the middle of one. */
     val isLoose = linked >= ALL_LINKS && !isHeading && !isListOfLinks || isButton || words < SENTENCE_WORDS && box.role !in BLOCKS
-    val isWorthEnding = isProse || words >= SENTENCE_WORDS && box.role in PARAGRAPHS
+    private val isSentence = words >= SENTENCE_WORDS && linked < ALL_LINKS
+
+    /** Whether it is one of the lines of a text that its author broke into lines, such as a title in there, a verse or a link. */
+    val isAmongLines get() = box.lines?.let { index in it } == true
+    val isPartOfText get() = isText || isAmongLines
+
+    /** Whether it is a paragraph next to the lines of such a text. It is by the site then, which can ask there what you think of a review. */
+    private val isNextToLines get() = box.role == PARAGRAPH && place.lines != null
+    val isWorthEnding get() = isProse || isSentence && isAmongLines || words >= SENTENCE_WORDS && box.role in PARAGRAPHS && !isNextToLines
     var startsAnother: Boolean? = null
     var isNotice = false
 
@@ -450,6 +482,7 @@ private class PagePiece(val index: Int, val text: String, val boxes: List<Box>, 
             }
             if (isInButton) box.controls += text
         }
+        if (isSentence && !isDate && box.hasLineBreaks) box.lines = (box.lines?.first ?: index)..index
         if (!isProse) return
         for (box in box.upwards) {
             box.proseWords += words
@@ -508,6 +541,9 @@ private fun piecesOf(page: Box, boxes: List<Box>, screen: ScreenNodes): List<Pag
     }
     return pieces.mapIndexed { i, piece -> PagePiece(i, piece.text.trim(), piece.nodes.map(boxes::get), piece.top, piece.bottom, piece.place) }
 }
+
+/** Whether this ends a line and says nothing. */
+private val NodeText.isLineBreak: Boolean get() = text.let { !it.isNullOrEmpty() && it.isBlank() && '\n' in it }
 
 /** The smallest box that all of these are in. */
 private fun List<Box>.innermost(): Box = drop(1).fold(first()) { box, other ->

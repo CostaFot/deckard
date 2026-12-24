@@ -101,7 +101,7 @@ class WebPageTest {
         val question = box("section", prose("Question"), prose("More of it"), *signed("jane"), box("list", remark("Remark one", "mary"), remark("Remark two", "anna")))
         val answer = box("section", prose("Answer"), prose("Rest of it"), *signed("john"), box("list", remark("Reply one", "jane"), remark("Reply two", "john")))
         val answers = box("section", heading("2 Answers"), answer, box("section", prose("Last answer"), *signed("anna")))
-        fun wholeOf(start: String, isAlone: Boolean) = browser(box("landmark", question, answers), scrolledTo = start).whole(start, isAlone)
+        fun wholeOf(start: String, isAlone: Boolean) = browser(box("landmark", question, answers), scrolledTo = start, at = MIDDLE).whole(start, isAlone)
 
         for (isAlone in listOf(true, false)) {
             assertEquals(listOf("Question", "More of it"), wholeOf("Question", isAlone))
@@ -163,6 +163,7 @@ class WebPageTest {
         val page = browser(
             box("section", box("section", box("section", prose("First"), prose("Second"), prose("Third")), *signed("jane")), box("section", prose("Another"), *signed("john"))),
             scrolledTo = "First",
+            at = MIDDLE,
         )
         val (first, second, third) = listOf("First", "Second", "Third").map { start -> page.nodes.nodes.indexOfFirst { it.text?.startsWith(start) == true } }
         val nodes = page.nodes.nodes
@@ -172,7 +173,7 @@ class WebPageTest {
                 when {
                     i == first - 1 -> node.copy(bottom = nodes[second].top + LINE, pageBottom = nodes[second].top + LINE)
                     i == third -> node.copy(beyond = true)
-                    i > third -> node.copy(top = node.top - moved, bottom = node.bottom - moved, pageTop = node.pageTop - moved, pageBottom = node.pageBottom - moved)
+                    i > third -> node.copy(top = node.top - moved, bottom = node.bottom - moved, pageTop = node.pageTop - moved, pageBottom = node.pageBottom - moved, beyond = node.top - moved >= HEIGHT)
                     else -> node
                 }
             },
@@ -181,7 +182,56 @@ class WebPageTest {
 
         val review = WebPage(cut).wholeText(picked, isAlone = false)
         assertEquals(listOf("First", "Second", "Third"), review.starts())
-        assertEquals(TextPlace(ScreenBox(0, 0, WIDTH, nodes[second].top + LINE), goesOnBelow = true), review?.place)
+        assertEquals(TextPlace(ScreenBox(0, MIDDLE, WIDTH, nodes[second].top + LINE), goesOnBelow = true), review?.place)
+    }
+
+    @Test
+    fun `takes every line of a review that its author broke into lines`() {
+        val review = typed(line("First"), line("Small Gods", words = 0), line("Second"), link("the one before it", "$SITE/book/1"), line("Do not go gentle into that good night", words = 0), line("Third"))
+        val page = browser(
+            box("section", box("section", review, *signed("jane")), box("section", typed(line("Another"), line("Last")), *signed("john"))),
+            scrolledTo = "First",
+        )
+
+        for (start in listOf("First", "Second", "Third")) {
+            assertEquals(
+                listOf("First", "Small Gods", "Second", "Do not go gentle into that good night", "Third"),
+                page.whole(start, isAlone = false),
+            )
+        }
+    }
+
+    @Test
+    fun `what the site asks below the lines of a review is not part of it`() {
+        val question = text("paragraph", "What did you think of this review?")
+        val page = browser(
+            box("section", box("section", typed(line("First"), line("Second"), question), *signed("jane")), box("section", typed(line("Another")), *signed("john"))),
+            scrolledTo = "First",
+        )
+
+        assertEquals(listOf("First", "Second"), page.whole("First", isAlone = false))
+    }
+
+    @Test
+    fun `takes the review that the middle of the screen is in when only the next one was picked`() {
+        val tags = (1..20).map { link("Tag $it", "$SITE/tag/$it") }.toTypedArray()
+        val page = browser(
+            box("section", box("section", prose("First"), *tags, *signed("jane")), box("section", prose("Second", words = 200), *signed("john"))),
+            scrolledTo = "First",
+        )
+
+        assertEquals(listOf("First"), page.whole("Second", isAlone = false))
+    }
+
+    @Test
+    fun `takes the text of a review that shows only a picture of it`() {
+        val picture = box("section", *(1..40).map { box("image") }.toTypedArray(), text("image", "A cat" + FILLING.repeat(300)))
+        val page = browser(
+            box("section", box("section", prose("First"), *signed("jane")), box("section", picture, prose("Second"), prose("Third"), *signed("john"))),
+            scrolledTo = "First",
+        )
+
+        assertEquals(listOf("Second", "Third"), page.whole("First", isAlone = false))
     }
 
     @Test
@@ -260,7 +310,7 @@ class WebPageTest {
     @Test
     fun `takes a button with all of a review in it for a post`() {
         val review = { text: String -> box("button", text("staticText", "Posted: 11 June, 2017"), prose(text), text("staticText", "17 people found this funny")) }
-        val page = browser(box("main", review("First"), review("Second")), scrolledTo = "First")
+        val page = browser(box("main", review("First"), review("Second")), scrolledTo = "First", at = MIDDLE)
         val picked = page.items.filterNot { it.text.startsWith("Second") }
 
         assertEquals(listOf("First"), WebPage(page.nodes).wholeText(picked, isAlone = false).starts())
@@ -519,6 +569,12 @@ class WebPageTest {
 
     private fun prose(start: String, words: Int = PARAGRAPH_WORDS) = text("paragraph", start + FILLING.repeat(words))
 
+    /** What somebody typed into a box, as a site shows it: line after line with breaks between them, and no paragraphs. */
+    private fun typed(vararg lines: PageNode) =
+        box("genericContainer", *lines.flatMap { listOf(it, text("lineBreak", "\n"), text("lineBreak", "\n")) }.toTypedArray())
+
+    private fun line(start: String, words: Int = PARAGRAPH_WORDS) = text("staticText", start + FILLING.repeat(words))
+
     private fun heading(text: String, address: String? = null) =
         if (address == null) text("heading", text) else box("heading", link(text, address))
 
@@ -528,11 +584,11 @@ class WebPageTest {
 
     private fun box(role: String, vararg inside: PageNode, id: String? = null) = PageNode(role, id = id, inside = inside.toList())
 
-    private fun browser(vararg inside: PageNode, scrolledTo: String) =
-        screen("com.android.chrome", "android.webkit.WebView", *inside, scrolledTo = scrolledTo)
+    private fun browser(vararg inside: PageNode, scrolledTo: String, at: Int = 0) =
+        screen("com.android.chrome", "android.webkit.WebView", *inside, scrolledTo = scrolledTo, at = at)
 
-    /** What an app with this on a page would hand over, scrolled down to the text that starts with [scrolledTo]. */
-    private fun screen(app: String, type: String, vararg inside: PageNode, scrolledTo: String): SavedPage {
+    /** What an app with this on a page would hand over, scrolled until the text that starts with [scrolledTo] is [at] this height. */
+    private fun screen(app: String, type: String, vararg inside: PageNode, scrolledTo: String, at: Int = 0): SavedPage {
         val nodes = mutableListOf<NodeText>()
         fun add(node: PageNode, top: Int, depth: Int): Int {
             val index = nodes.size
@@ -546,7 +602,7 @@ class WebPageTest {
         nodes += node(null, type = type, top = 0, bottom = HEIGHT)
         inside.fold(0) { y, node -> add(node, y, depth = 1) }
 
-        val start = nodes.first { it.text?.startsWith(scrolledTo) == true }.top
+        val start = nodes.first { it.text?.startsWith(scrolledTo) == true }.top - at
         val scrolled = nodes.mapIndexed { i, node ->
             val top = node.top - start
             val bottom = node.bottom - start
@@ -568,5 +624,8 @@ class WebPageTest {
         const val PARAGRAPH_WORDS = 90
         const val WORDS_ON_A_LINE = 8
         const val LINE = 60
+
+        /** Where a text starts that the middle of the screen is in. */
+        const val MIDDLE = 1100
     }
 }

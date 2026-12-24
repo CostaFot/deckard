@@ -391,9 +391,14 @@ key does not go through `DeckardVoice`: somebody is there to put something right
           how the page is built: the paragraphs of a text sit side by side in one box and what goes around it
           sits in others. A second question to Claude was tried on 90 pages, took longer and did worse. With
           several texts on the screen the next name or button is where one ends, and so is a short line or a
-          link on a line of its own, which can leave out half of a review (COS-544). A question, an answer or a
-          comment is told from the rest of its page by saying who wrote it and when, as the ones next to it
-          do (`findPosts`). What Claude calls a notice stays out along with the rest of its box, such as
+          link on a line of its own. The exception is **what somebody typed into a box** (`Box.lines`): a site
+          shows that as text with line breaks right in one box, where its own words are in paragraphs or boxes
+          next to it. So all from the first to the last sentence in there is one text, with the titles, links
+          and verses in between, which is what half of the reviews on Goodreads need (COS-544). A question, an
+          answer or a comment is told from the rest of its page by saying who wrote it and when, as the ones
+          next to it do (`findPosts`). With several of those, the one that the middle of the screen is in wins
+          over what Claude named next to it (`ofPostInTheMiddle`), also when all it shows there is a picture or
+          its tags. What Claude calls a notice stays out along with the rest of its box, such as
           Wikipedia's request to donate. Firefox says less than Chrome: a link has no address, plain boxes
           are left out, and a heading is one only in the words that are read out (`roleOf`).
         - **A long post on Reddit** (`LongPost`, `LiveList`): that app says no more than it draws, so the list
@@ -410,8 +415,8 @@ key does not go through `DeckardVoice`: somebody is there to put something right
           link now and then. About 800 words a second from the top of a post and half that from further
           down, and after 12 seconds it gives up (COS-506).
 - **`screenshots/picker/check.py` scores all of this** on 273 saved screens, by running the app's own
-  code on them (`SavedScreensTest`) and asking Claude three times about each: 272 and 271 came out right
-  every time in two runs on 2026-12-24, half of the answers in under 0.7 s, for under ten cents. On the ones
+  code on them (`SavedScreensTest`) and asking Claude three times about each: 270 to 272 came out right
+  every time in four runs on 2026-12-24, half of the answers in under 0.7 s, for under ten cents. On the ones
   that are cut short it checks where the marks go as well (`seen`). **Run it after touching a
   prompt, a rule or `ScreenText.kt`.** A prompt tried through Claude Code instead looks fine when it is
   not. Its answers differ a little from one time to the next, so before blaming a change for a screen that
