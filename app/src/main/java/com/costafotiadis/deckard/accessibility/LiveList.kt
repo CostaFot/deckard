@@ -1,7 +1,6 @@
 package com.costafotiadis.deckard.accessibility
 
 import android.accessibilityservice.AccessibilityService
-import android.accessibilityservice.GestureDescription
 import android.accessibilityservice.GestureDescription.StrokeDescription
 import android.graphics.Path
 import android.graphics.Rect
@@ -9,9 +8,6 @@ import android.graphics.Region
 import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
-import com.costafotiadis.logging.logDebug
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resume
 import kotlin.math.sign
 
 /**
@@ -74,8 +70,8 @@ internal class LiveList(
             DRAG_MILLIS,
             true,
         )
-        if (perform(move)) {
-            perform(
+        if (service.perform(move)) {
+            service.perform(
                 move.continueStroke(
                     Path().apply {
                         moveTo(x, nearly)
@@ -96,18 +92,6 @@ internal class LiveList(
         val y = if (atBottom) bounds.bottom - bounds.height() / 6 else bounds.top + bounds.height() / 12
         val x = PLACES.map { bounds.left + (bounds.width() * it).toInt() }.firstOrNull { x -> over.none { it.contains(x, y) } }
         return x?.let { it.toFloat() to y.toFloat() }
-    }
-
-    private suspend fun perform(stroke: StrokeDescription): Boolean = suspendCancellableCoroutine { continuation ->
-        val callback = object : AccessibilityService.GestureResultCallback() {
-            override fun onCompleted(gesture: GestureDescription?) = continuation.resume(true)
-            override fun onCancelled(gesture: GestureDescription?) = continuation.resume(false)
-        }
-        val isSent = service.dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), callback, null)
-        if (!isSent) {
-            logDebug { "the drag was refused" }
-            continuation.resume(false)
-        }
     }
 
     private companion object {

@@ -7,7 +7,7 @@
     -->
     <style name="Theme.Deckard" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
-        <item name="android:windowBackground">@color/deckard_paper</item>
+        <item name="android:windowBackground">@color/deckard_sky</item>
     </style>
 
 </resources>

@@ -49,7 +49,7 @@ class SlopVerdictMapperTest {
         assertEquals(7, verdict.numAiSegments)
         assertEquals("https://www.pangram.com/history/abc", verdict.dashboardLink)
         assertEquals(1, verdict.windows.size)
-        assertEquals("AI-Generated", verdict.windows.first().label)
+        assertEquals(SlopLabel.AI, verdict.windows.first().label)
         assertEquals("3.0", verdict.version)
         assertEquals("the text", verdict.analyzedText)
         assertEquals(1, verdict.wordCount)

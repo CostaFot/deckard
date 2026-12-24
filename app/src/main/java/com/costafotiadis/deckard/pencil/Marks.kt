@@ -109,7 +109,7 @@ internal class VerdictMarks(
      */
     private fun clearOfTheWord(area: Rect): Rect = when {
         !area.overlaps(word) -> area
-        word.top - area.top >= LEAST_MARKED * u -> area.copy(bottom = word.top)
+        word.top - area.top >= ROOM_FOR_A_MARK * u -> area.copy(bottom = word.top)
         else -> area.copy(right = (word.left - 4f * u).coerceAtLeast(area.left + 40f * u))
     }
 
@@ -218,6 +218,9 @@ internal fun wordArea(word: String, post: PostOnScreen, page: Rect, u: Float): R
 
 /** How much of a part there has to be to see, in dp, to put a mark at it. */
 internal const val LEAST_MARKED = 28f
+
+/** The least height, in dp, that a tick or a wavy line fits in. */
+private const val ROOM_FOR_A_MARK = 22f
 
 /** How high the capitals of the word are, and how much there is of it with the ring round it, in dp. */
 private const val CAPITALS = 58f

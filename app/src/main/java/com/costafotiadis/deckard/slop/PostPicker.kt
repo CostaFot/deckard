@@ -3,6 +3,8 @@ package com.costafotiadis.deckard.slop
 import com.costafotiadis.common.result.Result
 import com.costafotiadis.deckard.accessibility.ScreenText
 import com.costafotiadis.deckard.accessibility.ScreenTextItem
+import com.costafotiadis.deckard.accessibility.TextPlace
+import com.costafotiadis.deckard.accessibility.together
 
 /**
  * What a [PostPicker] makes of a screen: the [pieces] of the text in the middle, and whether that is the
@@ -13,6 +15,9 @@ data class PickedText(val pieces: List<ScreenTextItem>, val isAlone: Boolean) {
 
     /** What there is of it on the screen. */
     val text: String get() = pieces.joinToString("\n\n") { it.text }
+
+    /** Where that is, if there are any pieces. */
+    val place: TextPlace? get() = pieces.map { it.place }.together()
 }
 
 /** Tells the text someone is looking at from everything else on their screen. */

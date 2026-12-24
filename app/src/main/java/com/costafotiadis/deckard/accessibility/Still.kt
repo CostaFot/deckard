@@ -3,6 +3,7 @@ package com.costafotiadis.deckard.accessibility
 import android.accessibilityservice.AccessibilityService
 import android.os.Build
 import android.view.SurfaceControl
+import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.annotation.RequiresApi
 import com.costafotiadis.logging.logDebug
 import kotlinx.coroutines.Dispatchers
@@ -20,7 +21,7 @@ internal class Still(private val service: AccessibilityService, private val wind
     private var picture: SurfaceControl? = null
 
     suspend fun show() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+        if (!isPossible) return
         val shot = takePicture() ?: return
         val surface = SurfaceControl.Builder().setName("Deckard's still")
             .setBufferSize(shot.hardwareBuffer.width, shot.hardwareBuffer.height).setOpaque(true).build()
@@ -50,5 +51,11 @@ internal class Still(private val service: AccessibilityService, private val wind
             }
         }
         service.takeScreenshotOfWindow(windowId, Dispatchers.Default.asExecutor(), callback)
+    }
+
+    companion object {
+        /** Whether this phone has a way to put a picture over a window. */
+        @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+        val isPossible: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
     }
 }

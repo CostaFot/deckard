@@ -47,11 +47,12 @@ internal data class Footing(val x: Float, val ledge: Float, val unit: Float, val
  *
  * He reads over the top edge of the post, so that the post stays readable, and makes himself a bit smaller
  * when that is near the top of the screen. When there is no room at all up there, which is what a long text
- * looks like when it is scrolled, he comes up from its bottom edge instead, or from that of the screen.
+ * looks like when it is scrolled, he comes up from its bottom edge instead, or from that of the screen. He keeps
+ * to the left of the post, because what he says needs the room on his other side.
  */
 internal fun footing(post: PostOnScreen, page: Rect, u: Float): Footing {
     val full = Footing.UNIT * u
-    val x = (post.whole.left + 78f * u).coerceIn(page.left + 60f * u, (page.right - 60f * u).coerceAtLeast(page.left + 60f * u))
+    val x = minOf(maxOf(post.whole.left + 54f * u, page.left + 78f * u), maxOf(page.right - 60f * u, page.left + 60f * u))
     val room = post.whole.top - page.top
     val unit = (room / (HAT_TOP + Footing.READING)).coerceAtMost(full)
     return if (unit >= full * SMALLEST) {

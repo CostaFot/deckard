@@ -70,12 +70,26 @@ internal data class Visit(
         else -> copy(lostAt = at, answeredAt = maxOf(answeredAt, at + LOOKS_FOR)).speakingUp()
     }
 
-    /** He, or the word he has written, was tapped: he says what there is to say, or no more about it. */
+    /**
+     * He, or the word he has written, was tapped: he says what there is to say, or no more about it. With nothing
+     * on a page to come back to, that is the end of the visit.
+     */
     fun tapped(at: Float): Visit = when {
         leftAt != NEVER -> this
         openedAt > at -> copy(openedAt = at)
-        answer is Answer.Setback || !isAtPost -> left(at)
+        answer is Answer.Setback || answer != null && !isAtPost -> left(at)
         else -> copy(openedAt = NEVER)
+    }
+
+    /**
+     * Something else on the screen was touched. On a page he says no more then, and what he could not do is said
+     * once there was time to read it. Anything else he says stays, or it would be gone with the next scroll.
+     */
+    fun touchedElsewhere(at: Float): Visit = when {
+        leftAt != NEVER || openedAt > at -> this
+        answer is Answer.Setback -> if (at - openedAt < TAKES_TO_READ) this else left(at)
+        isAtPost -> copy(openedAt = NEVER)
+        else -> this
     }
 
     /** Off he goes, rubbing out what he wrote unless he is [inAHurry]. */
@@ -98,6 +112,7 @@ internal data class Visit(
         /** The least he is seen reading it: he has to climb up, get the pencil out and follow a line or two. */
         const val READS_FOR = 1_500f
 
+        private const val TAKES_TO_READ = 1_800f
         private const val DUCKS_IN = 240f
         private const val PUTS_THE_PENCIL_AWAY_IN = 180f
     }

@@ -19,15 +19,21 @@ import com.costafotiadis.logging.logDebug
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 
 /**
@@ -37,15 +43,19 @@ import javax.inject.Inject
  * Telling the post from the buttons is left to [postByRules] in the few apps there are rules for, and to
  * [com.costafotiadis.deckard.slop.PostPicker] in all the others.
  *
- * It reads nothing until it is asked, and the only events it ever listens to are the ones of a list it
- * is scrolling. What a person types is never read: password and editable fields are skipped. The user
- * must enable it under Settings → Accessibility.
+ * It reads nothing until it is asked, and it only listens to apps while it scrolls a list in one ([LiveList])
+ * and while there is something on the screen that has to go when the app moves on ([ScreenInFront]). What a
+ * person types is never read: password and editable fields are skipped. The user must enable it under
+ * Settings → Accessibility.
  */
 @AndroidEntryPoint
 class DeckardAccessibilityService : AccessibilityService() {
 
     @Inject
     lateinit var screenTextCapturer: ScreenTextCapturer
+
+    @Inject
+    lateinit var trustedWindows: TrustedWindows
 
     @Inject
     lateinit var flagProvider: FlagProvider
@@ -71,6 +81,13 @@ class DeckardAccessibilityService : AccessibilityService() {
     @Volatile
     private var scrolling: LiveList? = null
 
+    /** When the last list that was scrolled was back, on the clock events are dated by. */
+    @Volatile
+    private var backAt = 0L
+
+    private val events = MutableSharedFlow<AccessibilityEvent>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val watchers = AtomicInteger()
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         if (flagProvider.isDebugEnabled && !dumpRegistered) {
@@ -86,17 +103,53 @@ class DeckardAccessibilityService : AccessibilityService() {
         }
         logDebug { "accessibility service connected" }
         screenTextCapturer.setHandler(::captureScreenText)
+        trustedWindows.setHost(this)
     }
 
     override fun onDestroy() {
         if (dumpRegistered) unregisterReceiver(dumpReceiver)
         screenTextCapturer.setHandler(null)
+        trustedWindows.setHost(null)
         super.onDestroy()
     }
 
-    /** Only comes while a post is being scrolled ([readLong]). */
+    /**
+     * Only comes while a post is being scrolled ([readLong]) or somebody wants to know what [changes]. A list says
+     * a little late that it has scrolled, so what comes right after that is still the end of it.
+     */
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        event?.let { scrolling?.onScrolled(it) }
+        if (event == null) return
+        val list = scrolling
+        if (list != null) list.onScrolled(event) else if (event.eventTime > backAt + LATE_MILLIS) events.tryEmit(AccessibilityEvent(event))
+    }
+
+    /** What the app in front says it has scrolled or changed. It is only asked to while somebody listens. */
+    fun changes(): Flow<AccessibilityEvent> = events
+        .onStart {
+            watchers.incrementAndGet()
+            listen()
+        }
+        .onCompletion {
+            watchers.decrementAndGet()
+            listen()
+        }
+
+    /** Waits for a list that is being scrolled to be back where it was. */
+    suspend fun awaitBack() {
+        isScrolling.first { !it }
+    }
+
+    /** The same window as it is now, or null when it is gone. */
+    internal fun readAgain(window: WindowReader): WindowReader? {
+        forgetLastRead()
+        val root = windows.firstOrNull { it.id == window.id }?.root ?: return null
+        val display = getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
+        return WindowReader(root, display.width(), display.height())
+    }
+
+    /** Does this [swipe] again, for an app that missed it because something of his was in the way. */
+    internal suspend fun repeat(swipe: Swipe) {
+        if (!isScrolling.value) perform(swipe.stroke())
     }
 
     override fun onInterrupt() = Unit
@@ -106,12 +159,12 @@ class DeckardAccessibilityService : AccessibilityService() {
      * the last one has to be back where it was first.
      */
     private suspend fun captureScreenText(): ScreenText? = withContext(Dispatchers.Default) {
-        isScrolling.first { !it }
+        awaitBack()
         val window = readWindow() ?: return@withContext null
         val screen = screenText(window.nodes)
         val rest = PageReader { isEnough -> withContext(Dispatchers.Default) { window.readOnUntil(isEnough) } }
         val long = screen.post?.list?.let { list -> PostReader { withContext(Dispatchers.Default) { readLong(window.nodeAt(list), window.nodes.bottomInSightOf(list)) } } }
-        screen.copy(rest = rest.takeIf { window.hasPage }, long = long)
+        screen.copy(rest = rest.takeIf { window.hasPage }, long = long, isLongInSight = !Still.isPossible, screen = ScreenInFront(this@DeckardAccessibilityService, window))
     }
 
     /**
@@ -127,7 +180,7 @@ class DeckardAccessibilityService : AccessibilityService() {
         val start = SystemClock.elapsedRealtime()
         isScrolling.value = true
         scrolling = list
-        listenTo(AccessibilityEvent.TYPE_VIEW_SCROLLED)
+        listen()
         try {
             still.show()
             val pieces = withTimeoutOrNull(MAX_SCROLL_MILLIS) { post.read() }
@@ -146,16 +199,24 @@ class DeckardAccessibilityService : AccessibilityService() {
                 } finally {
                     logDebug { "back after ${SystemClock.elapsedRealtime() - start} ms" }
                     still.remove()
-                    listenTo(0)
+                    backAt = SystemClock.uptimeMillis()
                     scrolling = null
+                    listen()
                     isScrolling.value = false
                 }
             }
         }
     }
 
-    private fun listenTo(events: Int) {
-        serviceInfo = serviceInfo.apply { eventTypes = events }
+    /** Has Android pass on no more of what apps say than somebody here is waiting for. */
+    @Synchronized
+    private fun listen() {
+        val events = when {
+            watchers.get() > 0 -> CHANGES
+            scrolling != null -> AccessibilityEvent.TYPE_VIEW_SCROLLED
+            else -> 0
+        }
+        serviceInfo = (serviceInfo ?: return).apply { eventTypes = events }
     }
 
     private suspend fun WindowReader.readOnUntil(isEnough: () -> Boolean): WebPage {
@@ -223,6 +284,9 @@ class DeckardAccessibilityService : AccessibilityService() {
         const val MAX_SCROLL_MILLIS = 12_000L
         const val MAX_BACK_MILLIS = 20_000L
         const val FRAME_MILLIS = 32L
+        const val LATE_MILLIS = 250L
+        const val CHANGES = AccessibilityEvent.TYPE_VIEW_SCROLLED or AccessibilityEvent.TYPE_WINDOWS_CHANGED or
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
         const val PAGE_POLL_MILLIS = 100L
         const val ACTION_DUMP_SCREEN = "com.costafotiadis.deckard.action.DUMP_SCREEN"
         const val DUMP_FILE = "screen.json"

@@ -56,7 +56,7 @@ internal fun WhatHeSays(visit: Visit, actions: SpeechActions, modifier: Modifier
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 14.dp, top = 13.dp, bottom = if (visit.answer is Answer.Setback) 13.dp else 8.dp),
+            .padding(start = 16.dp, end = 12.dp, top = 13.dp, bottom = if (visit.answer is Answer.Setback) 13.dp else 8.dp),
     ) {
         when (val answer = visit.answer) {
             null -> Waiting(visit.how, actions)
@@ -111,10 +111,11 @@ private fun Dots(modifier: Modifier = Modifier) {
 @Composable
 private fun Remark(verdict: UiSlopVerdict, actions: SpeechActions) {
     Line(DeckardVoice.remark(verdict).asString())
-    Row(
+    FlowRow(
         modifier = Modifier.padding(top = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         Chip(verdict.label)
         Text(
@@ -186,7 +187,7 @@ private fun Word(text: String, onClick: () -> Unit) = CompositionLocalProvider(L
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
         )
     }
 }

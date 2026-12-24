@@ -23,6 +23,7 @@ import retrofit2.HttpException
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.abs
 
 /**
  * The detector to judge with, pinned rather than left to Pangram's default. The site pins the same one
@@ -143,12 +144,13 @@ class AiDetectorRepository @Inject constructor(
     }
 
     /**
-     * A canned detection, for seeing the report card without spending a Pangram call. Off unless the
-     * debug build was assembled with `-PmockVerdict=ai|assisted|human|mixed`; release hard-wires the
+     * A canned detection, for seeing what Deckard makes of a post without spending a Pangram call. Off unless
+     * the debug build was assembled with `-PmockVerdict=ai|assisted|human|mixed`; release hard-wires the
      * field to `off`, so the switch cannot survive a shipped build.
      *
      * It returns an API payload rather than a domain verdict so the real [SlopVerdictMapper] still
-     * derives the label — a mock that picked its own could disagree with what the app would do.
+     * derives the label — a mock that picked its own could disagree with what the app would do. Only the mixed
+     * one has parts, one of each kind ([inParts]).
      */
     private fun mockedDetection(text: String): ApiPangramDetection? {
         val mock = when (BuildConfig.MOCK_VERDICT) {
@@ -172,14 +174,20 @@ class AiDetectorRepository @Inject constructor(
             numAiAssistedSegments = 1,
             numHumanSegments = 1,
             dashboardLink = "https://www.pangram.com/",
-            windows = listOf(
-                ApiPangramWindow(
-                    text = text,
-                    label = mock.headline,
-                    confidence = "High",
-                    wordCount = wordCount(text),
-                ),
-            ),
+            windows = (if (BuildConfig.MOCK_VERDICT == MOCK_MIXED) inParts(text) else listOf(mock.headline to text)).map { (label, part) ->
+                ApiPangramWindow(text = part, label = label, confidence = "High", wordCount = wordCount(part))
+            },
+        )
+    }
+
+    /** This [text] in three parts of about the same length, each up to the end of a sentence or a line if there is one, by what they are called. */
+    private fun inParts(text: String): List<Pair<String, String>> {
+        val ends = Regex("[.!?](?=\\s)|\\n").findAll(text).map { it.range.last + 1 }.toList()
+        val (first, second) = listOf(1, 2).map { third -> (text.length * third / 3).let { near -> ends.minByOrNull { abs(it - near) } ?: near } }
+        return listOf(
+            "Human Written" to text.substring(0, first),
+            "AI-Generated" to text.substring(first, second),
+            "Moderately AI-Assisted" to text.substring(second),
         )
     }
 

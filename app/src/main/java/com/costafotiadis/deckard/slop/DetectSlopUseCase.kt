@@ -2,6 +2,7 @@ package com.costafotiadis.deckard.slop
 
 import com.costafotiadis.common.coroutine.DispatcherProvider
 import com.costafotiadis.common.result.fold
+import com.costafotiadis.deckard.mascot.TextPart
 import com.costafotiadis.deckard.mascot.UiSlopVerdict
 import com.costafotiadis.deckard.net.toServiceFailure
 import com.costafotiadis.logging.logDebug
@@ -66,4 +67,5 @@ private fun DomainSlopVerdict.toUi(cutFrom: Int?): UiSlopVerdict = UiSlopVerdict
     cutFrom = cutFrom,
     analyzedText = analyzedText,
     confidence = confidence,
+    parts = windows.map { TextPart(it.label, it.text) },
 )

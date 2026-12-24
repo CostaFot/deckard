@@ -34,6 +34,22 @@ internal class WindowReader(private val root: AccessibilityNodeInfo, private val
     /** Whether there is a page in front with text of it on the screen, so that there may be more of that to read. */
     val hasPage: Boolean get() = middleOfPage() != null
 
+    /** The window on the screen that this is, by its id. */
+    val id: Int = root.windowId
+
+    /** Around the middle of the screen, which is where the text is that is meant. */
+    val middle = ScreenBox(0, height / 3, width, height * 2 / 3)
+
+    /** Everything on the screen that says something, in reading order. Nothing is added here when more is read. */
+    val texts: List<LiveText> = buildList {
+        fun look(node: LiveNode) {
+            val text = node.copy.longerText()
+            if (node.copy.readable && text != null) add(LiveText(node.info, text, node.bounds.toBox()))
+            node.inside.values.forEach(::look)
+        }
+        look(top)
+    }
+
     /**
      * Copies [node] and what is under it, parents first. A web page exposes all of itself, however
      * long, so the parts that are out of sight are not walked: everything past the end of the

@@ -54,9 +54,22 @@ class SlopVerdictMapper @Inject constructor() {
         SlopLabel.HUMAN to (detection.fractionHuman ?: 0.0),
     ).maxBy { it.second }.takeIf { it.second > 0.0 }?.first ?: SlopLabel.HUMAN
 
+    /**
+     * What a window is called says how much of a machine is in it, "Lightly AI-Assisted" or "Moderately AI-Assisted",
+     * and there is no list of all of them.
+     */
+    private fun labelOf(window: ApiPangramWindow): SlopLabel {
+        val label = window.label.orEmpty()
+        return when {
+            label.isBlank() || HUMAN in label -> SlopLabel.HUMAN
+            ASSISTED in label || MIXED in label -> SlopLabel.ASSISTED
+            else -> SlopLabel.AI
+        }
+    }
+
     private fun mapWindow(window: ApiPangramWindow): DomainSlopWindow = DomainSlopWindow(
         text = window.text.orEmpty(),
-        label = window.label.orEmpty(),
+        label = labelOf(window),
         aiAssistanceScore = window.aiAssistanceScore ?: 0.0,
         confidence = window.confidence.orEmpty(),
         startIndex = window.startIndex ?: 0,
@@ -69,5 +82,6 @@ class SlopVerdictMapper @Inject constructor() {
         const val AI = "AI"
         const val MIXED = "Mixed"
         const val HUMAN = "Human"
+        const val ASSISTED = "Assisted"
     }
 }

@@ -8,7 +8,7 @@ import kotlinx.serialization.Serializable
  *
  * [nodes] are the ones on the screen that it was put together from, by number, and [inPage] says whether
  * they are part of a web page. That is how the rest of a text is found when it goes on out of sight
- * ([WebPage]).
+ * ([WebPage]). The [place] is for putting something on the screen where the piece is.
  */
 data class ScreenTextItem(
     val text: String,
@@ -17,13 +17,15 @@ data class ScreenTextItem(
     val isWhole: Boolean = false,
     val nodes: List<Int> = emptyList(),
     val inPage: Boolean = false,
+    val place: TextPlace? = null,
 )
 
 /**
  * Everything readable in the window in front, in reading order, on a screen [height] pixels tall.
  * [hasRules] says whether it is from an app Deckard has rules for, and then [post] is what they found.
  * With a page in front that has all of itself to read, [rest] is for what is past the edges of the screen, and
- * with a post that has to be scrolled to be read, [long] is.
+ * with a post that has to be scrolled to be read, [long] is, which can be seen to go on if it [isLongInSight].
+ * Anything else about it is asked of the [screen].
  */
 data class ScreenText(
     val items: List<ScreenTextItem>,
@@ -32,6 +34,8 @@ data class ScreenText(
     val post: RulesPost? = null,
     val rest: PageReader? = null,
     val long: PostReader? = null,
+    val isLongInSight: Boolean = false,
+    val screen: ReadScreen? = null,
 )
 
 /**
@@ -55,7 +59,8 @@ fun interface PostReader {
  *
  * An email or an article can go on past the edges of the screen. Then [nodes] are the ones on the screen
  * that this was put together from, by number, for finding the rest of it ([WebPage.wholePost]). One that goes
- * on in a [list], which is a number of a node as well, has to be scrolled there ([LongPost]).
+ * on in a [list], which is a number of a node as well, has to be scrolled there ([LongPost]). The [place] is
+ * where the [text] was on the screen.
  */
 data class RulesPost(
     val pieces: List<String>,
@@ -63,6 +68,7 @@ data class RulesPost(
     val certain: List<String> = emptyList(),
     val nodes: List<Int> = emptyList(),
     val list: Int? = null,
+    val place: TextPlace? = null,
 )
 
 /**
@@ -126,8 +132,8 @@ internal data class ScreenNodes(val app: String, val width: Int, val height: Int
 
 /**
  * Text as the [nodes] had it, spaces at its ends included. [inPage] says whether it is part of a web
- * page, [onButton] whether it is on a button, [row] which entry of a list it belongs to, and [isWhole] is as
- * in [ScreenTextItem].
+ * page, [onButton] whether it is on a button, [row] which entry of a list it belongs to, and [isWhole] and
+ * [place] are as in [ScreenTextItem].
  */
 internal class TextPiece(
     val text: String,
@@ -139,12 +145,21 @@ internal class TextPiece(
     val row: ListRow? = null,
     val isPicture: Boolean = false,
     val isWhole: Boolean = false,
+    val place: TextPlace? = null,
 ) {
     val height get() = bottom - top
     val squashed by lazy { text.squash() }
 
-    fun joinedTo(next: TextPiece, between: String = "") =
-        TextPiece(text + between + next.text, minOf(top, next.top), maxOf(bottom, next.bottom), nodes + next.nodes, inPage, onButton, row)
+    fun joinedTo(next: TextPiece, between: String = "") = TextPiece(
+        text = text + between + next.text,
+        top = minOf(top, next.top),
+        bottom = maxOf(bottom, next.bottom),
+        nodes = nodes + next.nodes,
+        inPage = inPage,
+        onButton = onButton,
+        row = row,
+        place = listOf(place, next.place).together(),
+    )
 }
 
 /**
@@ -159,6 +174,8 @@ internal class ListRow(
     val list: Int = 0,
     val goesOnAbove: Boolean = false,
     val goesOnBelow: Boolean = false,
+    val left: Int = 0,
+    val right: Int = 0,
 )
 
 /**
@@ -180,7 +197,7 @@ internal class ListRow(
 internal fun screenText(screen: ScreenNodes): ScreenText {
     val pieces = textPieces(screen)
     return ScreenText(
-        items = pieces.map { ScreenTextItem(it.text.trim(), it.top, it.bottom, it.isWhole, it.nodes, it.inPage) },
+        items = pieces.map { ScreenTextItem(it.text.trim(), it.top, it.bottom, it.isWhole, it.nodes, it.inPage, it.place) },
         height = screen.height,
         hasRules = hasRules(screen.app),
         post = postByRules(screen.app, pieces, middle = screen.height / 2),
@@ -214,7 +231,8 @@ private class TextReader(private val screen: ScreenNodes) {
     private val nodes = screen.onScreen
     private var next = 0
 
-    fun readAll(): List<TextPiece> = buildList { while (next < nodes.size) addAll(read(inPage = false, onButton = false, row = null)) }
+    fun readAll(): List<TextPiece> =
+        buildList { while (next < nodes.size) addAll(read(inPage = false, onButton = false, row = null, scrolledIn = null)) }
 
     /**
      * The text of the next node and everything inside it ([orWhatIsInside]).
@@ -223,8 +241,10 @@ private class TextReader(private val screen: ScreenNodes) {
      * paragraphs of an open post on their own. It does split up a page, which is what a feed sits in
      * along with bars that make way when it scrolls. One that runs across, a strip of cards, has entries
      * with no width in common, and what those say is not part of the entry the strip is in.
+     *
+     * What the node is [scrolledIn] is the closest thing around it that can cut it off.
      */
-    private fun read(inPage: Boolean, onButton: Boolean, row: ListRow?): List<TextPiece> {
+    private fun read(inPage: Boolean, onButton: Boolean, row: ListRow?, scrolledIn: NodeText?): List<TextPiece> {
         val index = next++
         val node = nodes[index]
         val page = inPage || node.type == WEB_PAGE
@@ -241,10 +261,10 @@ private class TextReader(private val screen: ScreenNodes) {
                     rowHere == null || rowHere.isPage -> child.rowOf(node, index)
                     else -> rowHere
                 }
-                addAll(read(page, button, childRow))
+                addAll(read(page, button, childRow, scrolledIn = if (node.scrolls) node else scrolledIn))
             }
         }
-        return node.piece(index, page, button, row).orWhatIsInside(inside)
+        return node.piece(index, page, button, row, scrolledIn).orWhatIsInside(inside)
     }
 
     /**
@@ -265,9 +285,11 @@ private class TextReader(private val screen: ScreenNodes) {
         list = index,
         goesOnAbove = list.above && top <= list.top,
         goesOnBelow = list.below && bottom >= list.bottom,
+        left = left,
+        right = right,
     )
 
-    private fun NodeText.piece(index: Int, inPage: Boolean, onButton: Boolean, row: ListRow?): TextPiece? {
+    private fun NodeText.piece(index: Int, inPage: Boolean, onButton: Boolean, row: ListRow?, scrolledIn: NodeText?): TextPiece? {
         if (!isOnScreen()) return null
         return TextPiece(
             text = longerText() ?: return null,
@@ -279,8 +301,28 @@ private class TextReader(private val screen: ScreenNodes) {
             row = row,
             isPicture = isPicture,
             isWhole = isReview(screen.app),
+            place = place(row, scrolledIn),
         )
     }
+
+    /**
+     * Where this is on the screen, in the entry [row] of a list if it is in one. An app only says where the part of
+     * a text is that is not cut off, so that is told from the edges of what it is [scrolledIn], or by a node that
+     * describes more than it draws. A browser says where all of it would be.
+     */
+    private fun NodeText.place(row: ListRow?, scrolledIn: NodeText?): TextPlace {
+        val box = ScreenBox(left, top, right, bottom).onScreen()
+        return TextPlace(
+            text = box,
+            whole = row?.takeUnless { it.isPage }?.let { ScreenBox(it.left, it.top, it.right, it.bottom).onScreen() } ?: box,
+            startsAbove = pageTop < box.top || scrolledIn != null && scrolledIn.above && top <= scrolledIn.top,
+            goesOnBelow = pageBottom > box.bottom || scrolledIn != null && scrolledIn.below && bottom >= scrolledIn.bottom ||
+                !text.isNullOrBlank() && longerText() == description,
+        )
+    }
+
+    private fun ScreenBox.onScreen() =
+        ScreenBox(left.coerceIn(0, screen.width), top.coerceIn(0, screen.height), right.coerceIn(0, screen.width), bottom.coerceIn(0, screen.height))
 
     private fun NodeText.isOnScreen(): Boolean = readable && bottom > top && bottom > 0 && top < screen.height &&
         right > left && right > 0 && left < screen.width

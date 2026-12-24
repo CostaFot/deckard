@@ -121,4 +121,9 @@
 
     <!-- What the clipboard calls the link to the detector's own page about a text. -->
     <string name="said_clip_label">Pangram result</string>
+
+    <!-- What a screen reader calls his hat at the edge of the screen, and him. -->
+    <string name="tap_hat">Deckard\'s hat</string>
+    <string name="tap_hat_action">Judge the post on the screen</string>
+    <string name="tap_him">Deckard</string>
 </resources>

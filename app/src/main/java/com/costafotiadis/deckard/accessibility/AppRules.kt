@@ -135,17 +135,17 @@ private val TextPiece.isRedditLabel: Boolean get() = withoutRedditLabels(text) =
 internal fun redditPostIn(entry: List<TextPiece>): RulesPost {
     val unlabelled = entry.associateWith { withoutRedditLabels(it.text) }
     val labels = entry.filter { unlabelled[it] == "" }
-    val post = entry.filterNot { piece -> labels.any { "[${piece.squashed}]" in it.squashed } }.mapNotNull { piece ->
-        val text = unlabelled[piece] ?: piece.text.trim()
-        text.takeIf { it.isNotEmpty() }?.let { it to (unlabelled[piece] != null || piece.isSentence) }
-    }
+    val pieces = entry.filterNot { piece -> unlabelled[piece] == "" || labels.any { "[${piece.squashed}]" in it.squashed } }
+    val post = pieces.map { unlabelled[it] ?: it.text.trim() }
     val isComment = labels.any { COMMENT.matchesAt(it.text.trim(), 0) }
-    val long = post.indices.filter { wordCount(post[it].first) >= if (isComment) SENTENCE_WORDS else CERTAIN_WORDS }
+    val long = post.indices.filter { wordCount(post[it]) >= if (isComment) SENTENCE_WORDS else CERTAIN_WORDS }
     val certain = if (long.isEmpty()) IntRange.EMPTY else long.first()..long.last()
+    val text = pieces.indices.filter { unlabelled[pieces[it]] != null || pieces[it].isSentence || it in certain }
     return RulesPost(
-        pieces = post.map { it.first },
-        text = post.filterIndexed { i, piece -> piece.second || i in certain }.joinToString("\n\n") { it.first },
-        certain = post.slice(certain).map { it.first },
+        pieces = post,
+        text = text.joinToString("\n\n") { post[it] },
+        certain = post.slice(certain),
+        place = text.map { i -> pieces[i].place?.copy(isCard = unlabelled[pieces[i]] != null) }.together(),
     )
 }
 
@@ -191,7 +191,7 @@ private fun linkedInPost(pieces: List<TextPiece>, middle: Int): RulesPost? {
 
     val post = entry.filter { it.words >= MIN_WORDS_TO_DETECT }.minByOrNull { gap(it.top, it.bottom, middle) } ?: entry.maxBy { it.words }
     val text = post.text.trim()
-    return RulesPost(pieces = listOf(text), text = text, certain = listOf(text))
+    return RulesPost(pieces = listOf(text), text = text, certain = listOf(text), place = post.place)
 }
 
 /**
@@ -216,6 +216,7 @@ private fun List<TextPiece>.onPage() = RulesPost(
     pieces = map { it.text.trim() },
     text = filter { it.isSentence }.joinToString("\n\n") { it.text.trim() },
     nodes = flatMap { it.nodes },
+    place = filter { it.isSentence }.map { it.place }.together(),
 )
 
 /** The list entry the [middle] of the screen falls in, or else the closest one to it, and a page only when there is no list. */

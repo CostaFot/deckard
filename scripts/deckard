@@ -12,12 +12,10 @@
 #   scripts/deckard install [ai|assisted|human|mixed]   build, install, grant, wait
 #   scripts/deckard grant                               re-grant and wait for the bind
 #   scripts/deckard start | stop                        the overlay service, via the setup screen
-#   scripts/deckard summon                              double tap the tab: judge the post on screen
+#   scripts/deckard summon                              double tap his hat: judge the post on screen
 #   scripts/deckard read [file.json]                    save the text he would read off this screen
 #   scripts/deckard mode [rules|claude]                 how he finds the text in the apps he knows
 #   scripts/deckard limit [1000|5000|10000|none]        the most words of one text he checks
-#   scripts/deckard effect [name]                       pick the shutter effect (no name lists them)
-#   scripts/deckard shutter [package]                   play it over an app, no keys needed
 #   scripts/deckard dismiss                             send him away
 #   scripts/deckard shot [file.png]                     screencap to a file
 #   scripts/deckard log                                 the app's own logcat lines
@@ -27,22 +25,19 @@ set -euo pipefail
 readonly PKG=com.costafotiadis.deckard.debug
 readonly SVC="$PKG/com.costafotiadis.deckard.accessibility.DeckardAccessibilityService"
 readonly SVC_LABEL="Deckard screen context"   # android:label, what dumpsys prints
-# The settings rows' own labels, as settings_find_*, settings_limit_* and settings_shutter_* spell them. Hardcoded the
+# The settings rows' own labels, as settings_find_* and settings_limit_* spell them. Hardcoded the
 # same way the button labels below are: adb can only find a control by what it says.
 readonly MODE_RULES="Rules only"
 readonly MODE_CLAUDE="Rules, then Claude"
 readonly LIMIT_NONE="No limit"
-readonly EFFECTS=("Nothing at all" "Crop marks" "Edge bloom" "Travelling highlight" "Stamp")
-# The picker lives on the settings screen now. The door is the setup screen's row
-# into it; a mark is a line only that screen says, which is what tells the two
-# apart — the door's own title is on both. The way back is on every screen but the
-# setup screen.
+# The door is the setup screen's row into the settings screen; a mark is a line only
+# that screen says, which is what tells the two apart — the door's own title is on
+# both. The way back is on every screen but the setup screen.
 readonly SETTINGS_DOOR="What you can change"
-readonly SETTINGS_MARK="HOW HE FINDS THE TEXT"
-readonly SETUP_MARK="WHAT HE NEEDS"
+readonly SETTINGS_MARK="How I find the text"
+readonly SETUP_MARK="AI-slop detector"
 readonly BACK="Back to setup"
-readonly ADD_KEY="Add a key"
-readonly SHUTTER_ACTION=com.costafotiadis.deckard.action.PREVIEW_SHUTTER
+readonly ADD_KEY="Add"
 readonly DUMP_ACTION=com.costafotiadis.deckard.action.DUMP_SCREEN
 judgments_before=0
 
@@ -70,8 +65,9 @@ bound()     { adb shell dumpsys accessibility | grep -q "Bound services:.*$SVC_L
 running()   { adb shell dumpsys activity services "$PKG" | grep -q DeckardOverlayService; }
 stopped()   { ! running; }
 judgments() { adb logcat -d | grep -c 'slop: judging' || true; }
-foreground() { adb shell dumpsys activity activities | grep -q "topResumedActivity.*$1/"; }
 judged()    { [ "$(judgments)" -gt "$judgments_before" ]; }
+# His hat is in a window of the app itself, and has a longer name.
+away()      { ! adb shell dumpsys window windows | grep -q 'Window{[^}]* Deckard}'; }
 
 require_device() {
     adb get-state >/dev/null 2>&1 || die "no device; check 'adb devices'"
@@ -97,9 +93,9 @@ open_settings() {
     wait_for 10 "the settings screen" showing "$SETTINGS_MARK"
 }
 
-# uiautomator only dumps the focused window, and Deckard's mascot takes focus
-# while he is on screen — so anything that reads the setup screen has to send
-# him away first.
+# uiautomator only dumps the focused window, and has Android switch every
+# accessibility service off for as long as it looks. Deckard's windows are from
+# one, so looking for anything on the screen also ends a visit of his.
 node_bounds() {
     local label=$1
     adb shell uiautomator dump /sdcard/deckard_ui.xml >/dev/null 2>&1 || return 1
@@ -128,9 +124,13 @@ tap_button() {
     tap_node "$label"
 }
 
+# What he says takes the focus, so without the accessibility service he can be told to go.
 cmd_dismiss() {
     require_device
-    tap_node "Dismiss Deckard" >/dev/null 2>&1 || true
+    away && return
+    tap_node "Off you go" >/dev/null 2>&1 || true
+    wait_for 10 "him to go" away
+    wait_for 30 "the accessibility service to come back" bound
 }
 
 # A row can sit below the fold on either screen. Scroll until it is really on
@@ -156,9 +156,9 @@ scroll_to_top() {
     for _ in 1 2 3; do adb shell input swipe "$x" "$y" "$x" $(( y * 5 / 2 )) 100; done
 }
 
-# The edge tab's window is LEFT|CENTER_VERTICAL and its view is 36dp wide, so
-# the middle of the left edge hits it on any screen.
-edge_tab_xy() {
+# The hat's window is LEFT|CENTER_VERTICAL and its view is 40dp wide, so the
+# middle of the left edge hits it on any screen.
+hat_xy() {
     local size density
     size=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1)
     density=$(adb shell wm density | grep -o '[0-9]*' | tail -1)
@@ -222,14 +222,14 @@ cmd_summon() {
     require_device
     running || die "the overlay is not running; scripts/deckard start"
     local x y
-    cmd_dismiss                      # else the read can catch his own bubble
-    read -r x y < <(edge_tab_xy)
+    cmd_dismiss                      # or he is wearing it
+    read -r x y < <(hat_xy)
     judgments_before=$(judgments)
     # One shell, or the gap is too long for a double tap; and a pause, or it can be
     # under the 40 ms that Compose takes for a bounce of the same tap.
     adb shell "input tap $x $y; sleep 0.05; input tap $x $y"
     wait_for 90 "a verdict (is the accessibility service bound? has he got a Claude key, in an app without rules?)" judged
-    adb shell sleep 1 >/dev/null   # let the card compose before anyone screenshots it
+    adb shell sleep 4 >/dev/null   # let him write it down before anyone screenshots it
     adb logcat -d | grep 'slop: judging' | tail -1 | sed 's/.*D //'
 }
 
@@ -275,45 +275,6 @@ cmd_limit() {
     echo "the most he checks: $label"
 }
 
-# Picking is done on the settings screen, so this needs no overlay and no keys —
-# and the tap plays the effect full-size over the Activity on its way past.
-cmd_effect() {
-    require_device
-    if [ $# -eq 0 ]; then
-        printf '%s\n' "${EFFECTS[@]}"
-        return
-    fi
-    local want=$1 label=""
-    for name in "${EFFECTS[@]}"; do
-        [ "${name,,}" = "${want,,}" ] && label=$name
-    done
-    [ -n "$label" ] || die "no effect called '$want'; try 'effect' with no name"
-    cmd_dismiss
-    open_settings
-    scroll_to_node "$label" || die "could not reach '$label' on the settings screen"
-    tap_node "$label"
-    echo "shutter effect: $label"
-}
-
-# The effect only fires on a read, and a read goes on to Claude and Pangram — so
-# debug builds take a broadcast that plays the effect and nothing else.
-# The edges only read correctly over the app they are covering, so this plays it
-# over whatever is in front, or over [package] if you name one.
-cmd_shutter() {
-    require_device
-    running || die "the overlay is not running; scripts/deckard start"
-    local target=${1:-}
-    cmd_dismiss
-    if [ -n "$target" ]; then
-        adb shell monkey -p "$target" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 ||
-            die "could not launch '$target'"
-        wait_for 20 "$target to come forward" foreground "$target"
-    fi
-    adb shell am broadcast -a "$SHUTTER_ACTION" -p "$PKG" >/dev/null
-    echo "played over $(adb shell dumpsys activity activities |
-        grep -o 'topResumedActivity.*' | grep -o '[a-zA-Z0-9_.]*/' | head -1 | tr -d /)"
-}
-
 cmd_shot() {
     require_device
     local out=${1:-deckard-$(date +%H%M%S).png}
@@ -335,8 +296,6 @@ case ${1:-} in
     read)    shift; cmd_read "$@" ;;
     mode)    shift; cmd_mode "$@" ;;
     limit)   shift; cmd_limit "$@" ;;
-    effect)  shift; cmd_effect "$@" ;;
-    shutter) shift; cmd_shutter "$@" ;;
     dismiss) cmd_dismiss ;;
     shot)    shift; cmd_shot "$@" ;;
     log)     cmd_log ;;

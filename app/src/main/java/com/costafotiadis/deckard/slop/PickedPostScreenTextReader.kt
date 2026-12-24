@@ -2,10 +2,14 @@ package com.costafotiadis.deckard.slop
 
 import com.costafotiadis.common.result.fold
 import com.costafotiadis.deckard.accessibility.PostReader
+import com.costafotiadis.deckard.accessibility.ReadScreen
 import com.costafotiadis.deckard.accessibility.RulesPost
+import com.costafotiadis.deckard.accessibility.SENTENCE_WORDS
 import com.costafotiadis.deckard.accessibility.ScreenText
 import com.costafotiadis.deckard.accessibility.ScreenTextCapturer
+import com.costafotiadis.deckard.accessibility.TextPlace
 import com.costafotiadis.deckard.accessibility.WebPage
+import com.costafotiadis.deckard.accessibility.together
 import com.costafotiadis.deckard.net.ServiceFailure
 import com.costafotiadis.deckard.net.toServiceFailure
 import com.costafotiadis.logging.logDebug
@@ -32,18 +36,19 @@ class PickedPostScreenTextReader @Inject constructor(
     private val findModeStore: FindModeStore,
 ) : ScreenTextReader {
 
-    override suspend fun read(onScreenCaptured: () -> Unit): ScreenReadResult {
+    override suspend fun read(onPostFound: (TextPlace) -> Unit, onScreenCaptured: (ReadScreen?) -> Unit): ScreenReadResult {
         if (!screenTextCapturer.isAvailable) {
             return ScreenReadResult.Unavailable(ScreenReadFailure.NoAccessibilityService)
         }
         val screen = screenTextCapturer.capture()
-        onScreenCaptured()
+        onScreenCaptured(screen?.screen)
         val post = screen?.post
+        post?.place?.takeUnless { screen.isLongInSight && screen.long != null }?.let(onPostFound)
         return when {
             screen == null || screen.items.isEmpty() -> ScreenReadResult.Unavailable(ScreenReadFailure.NoTextFound)
             post != null -> found(screen.long?.let { longPost(post, it) } ?: cleanedUp(wholeOf(post, screen)))
             screen.hasRules && isRulesOnly -> ScreenReadResult.Unavailable(ScreenReadFailure.NoPostFound)
-            postPicker.isReady -> picked(screen)
+            postPicker.isReady -> picked(screen, onPostFound)
             else -> ScreenReadResult.Unavailable(ScreenReadFailure.PickerFailed(ServiceFailure.NoKey))
         }
     }
@@ -55,7 +60,7 @@ class PickedPostScreenTextReader @Inject constructor(
      * picker thinks. Only for a text that is alone on the screen is the end of that worth waiting for, since
      * a comment or a review is short enough to have been read by then.
      */
-    private suspend fun picked(screen: ScreenText): ScreenReadResult = coroutineScope {
+    private suspend fun picked(screen: ScreenText, onPostFound: (TextPlace) -> Unit): ScreenReadResult = coroutineScope {
         val hasEnough = AtomicBoolean()
         val page = async { screen.rest?.read(isEnough = hasEnough::get) }
         val (picked, took) = measureTimedValue { postPicker.pick(screen) }
@@ -67,7 +72,9 @@ class PickedPostScreenTextReader @Inject constructor(
             },
             ifSuccess = { text ->
                 hasEnough.set(text == null || text.pieces.isNotEmpty() && !text.isAlone)
+                text?.place?.let(onPostFound)
                 val whole = text?.let { page.await()?.wholeOf(it) } ?: text?.text.orEmpty()
+                if (text != null && text.place == null) screen.placeOf(whole)?.let(onPostFound)
                 logDebug { "picked ${wordCount(text?.text.orEmpty())} words in $took, ${wordCount(whole)} with the rest" }
                 found(whole)
             },
@@ -76,6 +83,10 @@ class PickedPostScreenTextReader @Inject constructor(
 
     private fun WebPage.wholeOf(picked: PickedText): String? =
         if (picked.pieces.isEmpty()) textAround() else wholeText(picked.pieces, picked.isAlone)
+
+    /** Where the part of this [text] of a page is that can be seen. */
+    private fun ScreenText.placeOf(text: String): TextPlace? =
+        items.filter { it.inPage && wordCount(it.text) >= SENTENCE_WORDS && it.text in text }.map { it.place }.together()
 
     /**
      * The text of a post that has to be scrolled to be read. The picker goes over the part on the screen in the
