@@ -414,9 +414,9 @@ key does not go through `DeckardVoice`: somebody is there to put something right
           has a say in what comes before the first paragraph, since it took the last line of a story for a
           link now and then. About 800 words a second from the top of a post and half that from further
           down, and after 12 seconds it gives up (COS-506).
-- **`screenshots/picker/check.py` scores all of this** on 273 saved screens, by running the app's own
-  code on them (`SavedScreensTest`) and asking Claude three times about each: 270 to 272 came out right
-  every time in four runs on 2026-12-24, half of the answers in under 0.7 s, for under ten cents. On the ones
+- **`screenshots/picker/check.py` scores all of this** on 279 saved screens, by running the app's own
+  code on them (`SavedScreensTest`) and asking Claude three times about each: 278 came out right
+  every time on 2026-12-24, half of the answers in under 0.7 s, for under ten cents. On the ones
   that are cut short it checks where the marks go as well (`seen`). **Run it after touching a
   prompt, a rule or `ScreenText.kt`.** A prompt tried through Claude Code instead looks fine when it is
   not. Its answers differ a little from one time to the next, so before blaming a change for a screen that
