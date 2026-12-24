@@ -193,8 +193,8 @@ finger can go on from the hat in one stroke, or be lifted and then draw a circle
 - **Trying it**: `scripts/deckard circle <x> <y>` holds his hat and taps there. To draw, send touches through the
   emulator's console (`event mouse x y 0 1`): `adb shell input motionevent` gives every move a new start time, and
   Android takes a drag after a hold for the back gesture. The saved screens are scored by
-  `scripts/check-picker 0 --pointing`: on 2026-12-24 pointing at the top, the middle and the end of each
-  text found it all but 4 times.
+  `scripts/check-picker 0 --pointing`: on 2026-12-24 pointing at the top, the middle and the end of 103
+  texts found the right one all but 4 times out of 309, and nothing at all those 4 times.
 
 ### A visit — `mascot/` + `pencil/`
 

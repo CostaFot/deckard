@@ -109,7 +109,7 @@ class SavedScreensTest {
     fun `whatever part of a post somebody points at, the rules find that post`() = runBlocking {
         val screens = screens().filter { it.label.hasRules }
 
-        assertEquals(emptyList<String>(), screens.flatMap { missesAt(it, FindMode.Rules, mockk()) })
+        assertEquals(emptyList<String>(), screens.mapNotNull { missesAt(it, FindMode.Rules, mockk()) }.flatten())
     }
 
     /** Where in the text is pointed at makes no difference to what is asked, so that only costs one question for each screen. */
@@ -123,18 +123,18 @@ class SavedScreensTest {
 
         val misses = screens.map { screen ->
             async(Dispatchers.IO) { atOnce.withPermit { missesAt(screen, FindMode.RulesAndFinder, picker) } }
-        }.awaitAll().flatten()
+        }.awaitAll().filterNotNull()
 
-        misses.forEach(::println)
-        println("${misses.size} misses on ${screens.size} screens")
-        assertTrue(misses.size * 10 <= screens.size * AIMS.size)
+        misses.flatten().forEach(::println)
+        println("pointed at ${misses.size} texts in ${AIMS.size} places each, and missed ${misses.flatten().size} times")
+        assertTrue(misses.flatten().size * 10 <= misses.size * AIMS.size)
     }
 
-    /** What goes wrong when somebody points at the top, the middle or the end of the text on this [screen], as far as there is one. */
-    private suspend fun missesAt(screen: SavedScreen, mode: FindMode, picker: PostPicker): List<String> {
+    /** What goes wrong when somebody points at the top, the middle or the end of the text on this [screen], or null when it has none to find. */
+    private suspend fun missesAt(screen: SavedScreen, mode: FindMode, picker: PostPicker): List<String>? {
         val found = read(screen, mode, picker)
-        val box = found.place?.text ?: return emptyList()
-        if (screen.label.tooShort || wordCount(found.text) < MIN_WORDS_TO_DETECT || !screen.label.fits(found)) return emptyList()
+        val box = found.place?.text ?: return null
+        if (screen.label.tooShort || wordCount(found.text) < MIN_WORDS_TO_DETECT || !screen.label.fits(found)) return null
         return AIMS.mapNotNull { share ->
             val pointed = read(screen, mode, picker, at = ScreenPoint((box.left + box.right) / 2, (box.top + box.height * share).toInt()))
             if (screen.label.fits(pointed)) null else "${screen.name} at $share: ${pointed.preview()}"
