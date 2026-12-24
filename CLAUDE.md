@@ -271,9 +271,11 @@ spikes (COS-495). The others are kept on the branch `claude/project-thread-6cjlf
   that has nothing else on it.
 - Nothing is animated for its own sake once he is done: from then on only his eyelids move, and in between no
   frame is drawn. On a phone that is told to do without animations he is simply there, and so are the marks.
-- The launcher icon (`res/drawable-v24/ic_deckard_launcher_*`, adaptive + monochrome) and the store's are still
-  from the look before this one: a page with a verdict stamped across it. The app theme (`Theme.Deckard`) is
-  DayNight so the window behind a dark composition isn't white.
+- **The launcher icon** (`res/drawable-v24/ic_deckard_launcher_*`, adaptive + monochrome) is him too, looking over
+  a page that has his red pencil through it. His shapes and colours in it are copies of the ones in `Wizard.kt`,
+  so a change to his face there does not reach it. The one-colour layer is drawn apart, with fewer and bigger
+  parts, because a themed icon has only the space between them to tell them apart by.
+- The app theme (`Theme.Deckard`) is DayNight so the window behind a dark composition isn't white.
 
 ### Copy — `app/res/values/strings.xml` + `:textresource`
 
