@@ -139,8 +139,11 @@ internal class WindowReader(private val root: AccessibilityNodeInfo, private val
     private fun LiveNode.isCodeInALine(): Boolean = copy.role == CODE && parent != null &&
         listOf(place - 1, place + 1).any { it in 0..<parent.info.childCount && parent.at(it)?.copy?.role == FIREFOX_WORDS }
 
-    /** What is at this [place] in the node, read now if it was not on the screen. */
-    private fun LiveNode.at(place: Int): LiveNode? = inside[place] ?: info.childWithAllInside(place)?.let { copy(it, place, parent = this) }
+    /**
+     * What is at this [place] in the node, read now if it was not on the screen. It counts as out of sight whatever
+     * it says about that itself: Chrome takes the hidden end of a text that is cut short for one that can be seen.
+     */
+    private fun LiveNode.at(place: Int): LiveNode? = inside[place] ?: info.childWithAllInside(place)?.let { copy(it, place, parent = this, isLate = true) }
 
     /** The text on the screen nearest to the middle of it, out of those that are part of a page. */
     private fun middleOfPage(): LiveNode? {
@@ -153,11 +156,11 @@ internal class WindowReader(private val root: AccessibilityNodeInfo, private val
         return onPage.minByOrNull { maxOf(it.copy.top - height / 2, height / 2 - it.copy.bottom, 0) }
     }
 
-    private fun copy(info: AccessibilityNodeInfo, place: Int, parent: LiveNode?): LiveNode {
+    private fun copy(info: AccessibilityNodeInfo, place: Int, parent: LiveNode?, isLate: Boolean = false): LiveNode {
         count++
         val bounds = Rect().also(info::getBoundsInScreen)
         val inPage = parent != null && (parent.inPage || parent.copy.isPage(app))
-        val beyond = inPage && !info.isVisibleToUser
+        val beyond = inPage && (isLate || !info.isVisibleToUser)
         val node = LiveNode(info, bounds, info.toText(bounds, depth = (parent?.copy?.depth ?: -1) + 1, beyond), inPage, place, parent)
         parent?.inside?.put(place, node)
         return node

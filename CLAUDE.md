@@ -374,7 +374,9 @@ key does not go through `DeckardVoice`: somebody is there to put something right
         - **A page that is all there** (`WebPage`): Chrome, Firefox, the emails in Gmail and the articles in
           LinkedIn hand over what is past the edges of the screen too, menus, related articles and comments
           along with it. It is read outward from the middle of the screen while Claude is still answering
-          (`WindowReader.readOn`), so it adds nothing to the wait. Which of it is the same text is told from
+          (`WindowReader.readOn`), so it adds nothing to the wait. All that is read then counts as out of sight,
+          whatever Chrome says about it: what Claude picked is found again by counting the nodes that are on the
+          screen. Which of it is the same text is told from
           how the page is built: the paragraphs of a text sit side by side in one box and what goes around it
           sits in others. A second question to Claude was tried on 90 pages, took longer and did worse. With
           several texts on the screen the next name or button is where one ends. A question, an answer or a
