@@ -47,12 +47,23 @@ class WindowReaderTest {
         assertEquals(listOf("The hidden end of it", "In the middle"), window.nodes.nodes.mapNotNull { it.text })
     }
 
+    @Test
+    fun `what Chrome hides in a box that is too small is out of sight, and so is what it only calls visible`() {
+        val review = node(100, 300, children = arrayOf(node(100, 900, text = "Read as far as here"), node(900, 950, text = "And no further", isHidden = true)))
+        val page = node(0, 1000, type = WEB_PAGE, children = arrayOf(review, node(400, 600, text = "The next review")))
+        val window = WindowReader(node(0, 1000, children = arrayOf(page)), width = 500, height = 1000)
+
+        assertEquals(listOf("And no further"), window.nodes.nodes.filter { it.beyond }.map { it.text })
+        assertEquals(listOf("Read as far as here", "The next review"), window.texts.map { it.text })
+    }
+
     private fun node(
         top: Int,
         bottom: Int,
         type: String = "android.view.View",
         text: String? = null,
         isSeen: Boolean = true,
+        isHidden: Boolean = false,
         children: Array<out AccessibilityNodeInfo> = emptyArray(),
     ): AccessibilityNodeInfo = mockk(relaxed = true) {
         every { packageName } returns "com.android.chrome"
@@ -72,6 +83,7 @@ class WindowReaderTest {
         }
         every { extras } returns mockk<Bundle> {
             every { getInt(any(), any()) } answers { secondArg() }
+            every { getBoolean("AccessibilityNodeInfo.offscreen") } returns isHidden
             every { getCharSequence(any()) } returns null
         }
     }

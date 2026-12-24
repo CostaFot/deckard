@@ -8,7 +8,8 @@ import kotlinx.serialization.Serializable
  *
  * [nodes] are the ones on the screen that it was put together from, by number, and [inPage] says whether
  * they are part of a web page. That is how the rest of a text is found when it goes on out of sight
- * ([WebPage]). The [place] is for putting something on the screen where the piece is.
+ * ([WebPage]). The [place] is for putting something on the screen where the piece is. One that [isButton] is
+ * the few words on a button of a page, which are never a text.
  */
 data class ScreenTextItem(
     val text: String,
@@ -18,6 +19,7 @@ data class ScreenTextItem(
     val nodes: List<Int> = emptyList(),
     val inPage: Boolean = false,
     val place: TextPlace? = null,
+    val isButton: Boolean = false,
 )
 
 /**
@@ -79,8 +81,8 @@ data class RulesPost(
  * A node of a web page also has the [role] the browser gives it, such as a paragraph, a link or a menu,
  * the [id] it has on the page, and the address a [link] leads to. [pageTop] and [pageBottom] are where it
  * is on the page: a browser may cut the other two off at the edge of the screen. The ones [beyond] the
- * screen are only read when the rest of a text is wanted ([WebPage]). A list that [scrolls] has more of itself
- * [above] or [below] what is on the screen.
+ * screen, or hidden by a box they are in, only matter when the rest of a text is wanted ([WebPage]). A list that
+ * [scrolls] has more of itself [above] or [below] what is on the screen.
  */
 @Serializable
 internal data class NodeText(
@@ -109,7 +111,7 @@ internal data class NodeText(
 @Serializable
 internal data class ScreenNodes(val app: String, val width: Int, val height: Int, val nodes: List<NodeText>) {
 
-    /** Without the ones that were read later, from past the edges of the screen. */
+    /** Without the ones that cannot be seen there. */
     val onScreen: List<NodeText> by lazy { nodes.filterNot { it.beyond } }
 
     /** Where on the screen the [list], a node by number, stops being in sight: at its end, or at a bar over it. */
@@ -149,6 +151,7 @@ internal class TextPiece(
 ) {
     val height get() = bottom - top
     val squashed by lazy { text.squash() }
+    val isButton get() = inPage && onButton && squashed.count { it == ' ' } < WORDS_ON_A_BUTTON
 
     fun joinedTo(next: TextPiece, between: String = "") = TextPiece(
         text = text + between + next.text,
@@ -197,7 +200,7 @@ internal class ListRow(
 internal fun screenText(screen: ScreenNodes): ScreenText {
     val pieces = textPieces(screen)
     return ScreenText(
-        items = pieces.map { ScreenTextItem(it.text.trim(), it.top, it.bottom, it.isWhole, it.nodes, it.inPage, it.place) },
+        items = pieces.map { ScreenTextItem(it.text.trim(), it.top, it.bottom, it.isWhole, it.nodes, it.inPage, it.place, it.isButton) },
         height = screen.height,
         hasRules = hasRules(screen.app),
         post = postByRules(screen.app, pieces, middle = screen.height / 2),
@@ -207,7 +210,7 @@ internal fun screenText(screen: ScreenNodes): ScreenText {
 /** The pieces of text in these nodes, put together as [screenText] says. */
 internal fun textPieces(screen: ScreenNodes): List<TextPiece> {
     val pieces = mutableListOf<TextPiece>()
-    for (piece in TextReader(screen.withoutExtras()).readAll().filterNot { it.isPicture }) {
+    for (piece in TextReader(screen.cutShort().withoutExtras()).readAll().filterNot { it.isPicture }) {
         val last = pieces.lastOrNull()
         if (last != null && piece.continues(last)) pieces[pieces.lastIndex] = last.joinedTo(piece) else pieces += piece
     }
@@ -359,10 +362,10 @@ internal val NodeText.isPicture: Boolean get() = type in PICTURES
 /**
  * Whether this is the same paragraph of a web page going on from [before]: on a line that one
  * reaches, or on the one right under it, and with a space or punctuation where the two meet. Links
- * in a row share a line as well, but not that.
+ * in a row share a line as well, but not that. A button to see more of a text is no part of it.
  */
 internal fun TextPiece.continues(before: TextPiece): Boolean {
-    if (!inPage || !before.inPage || bottom <= before.top) return false
+    if (!inPage || !before.inPage || onButton != before.onButton || bottom <= before.top) return false
     val meetAtSpace = before.text.last().isWhitespace() || text.first().isWhitespace()
     val meetAtMark = before.text.last() in OPENING || text.first() in CLOSING
     return when {
@@ -377,6 +380,9 @@ internal const val WEB_PAGE = "android.webkit.WebView"
 internal const val PAGER = "androidx.viewpager.widget.ViewPager"
 internal const val SCROLL_VIEW = "android.widget.ScrollView"
 private const val BUTTON = "android.widget.Button"
+
+/** A button that says more than this can have all of a review on it. */
+private const val WORDS_ON_A_BUTTON = 12
 private val BOXES = setOf("android.widget.FrameLayout", WEB_PAGE)
 private val PICTURES = setOf("android.widget.Image", "android.widget.ImageView", "android.widget.ImageButton")
 private const val OPENING = "([{\u201C\u2018\u00AB"

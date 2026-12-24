@@ -42,19 +42,20 @@ class ClaudePostPicker @Inject constructor(
 
     override suspend fun pick(screen: ScreenText): Result<Throwable, PickedText?> = withContext(dispatcherProvider.io) {
         attempt {
-            val answer = ask(PostPickerPrompt.WHOLE_SCREEN, screen.items.map { it.text }, ApiClaudeScreen.SCHEMA)
+            val buttons = screen.items.indices.filter { screen.items[it].isButton }.toSet()
+            val answer = ask(PostPickerPrompt.WHOLE_SCREEN, PostPickerPrompt.question(screen.items.map { it.text }, buttons), ApiClaudeScreen.SCHEMA)
             PostPickerPrompt.textInTheMiddle(json.decodeFromString<ApiClaudeScreen>(answer), screen)
         }
     }
 
     override suspend fun findExtras(pieces: List<String>): Result<Throwable, Set<Int>> = withContext(dispatcherProvider.io) {
         attempt {
-            val answer = ask(PostPickerPrompt.ONE_POST, pieces, ApiClaudeExtras.SCHEMA)
+            val answer = ask(PostPickerPrompt.ONE_POST, PostPickerPrompt.question(pieces), ApiClaudeExtras.SCHEMA)
             json.decodeFromString<ApiClaudeExtras>(answer).extras.map { it - 1 }.toSet()
         }
     }
 
-    private suspend fun ask(system: String, pieces: List<String>, schema: JsonObject): String {
+    private suspend fun ask(system: String, question: String, schema: JsonObject): String {
         val key = apiKeyStore.keyFor(AiProvider.Claude) ?: throw NoApiKeyException()
         val message = anthropicService.createMessage(
             key.value,
@@ -62,7 +63,7 @@ class ClaudePostPicker @Inject constructor(
                 model = CLAUDE_MODEL,
                 maxTokens = MAX_TOKENS,
                 system = system,
-                messages = listOf(ApiClaudeTurn(role = "user", content = PostPickerPrompt.question(pieces))),
+                messages = listOf(ApiClaudeTurn(role = "user", content = question)),
                 thinking = ApiClaudeThinking(type = "disabled"),
                 outputConfig = ApiClaudeOutputConfig(
                     effort = "low",

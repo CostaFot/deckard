@@ -106,6 +106,17 @@ class ScreenTextTest {
     }
 
     @Test
+    fun `a button to see more is not the last line of the text above it`() {
+        val texts = read(
+            node(null, type = WEB_PAGE),
+            node("All of a review\n", top = 100, bottom = 300, depth = 1),
+            node("Show more", top = 300, bottom = 360, depth = 1, type = "android.widget.Button"),
+        )
+
+        assertEquals(listOf("All of a review", "Show more"), texts)
+    }
+
+    @Test
     fun `leaves links in a row and the text of other apps in pieces`() {
         assertEquals(
             listOf("Home", "About"),
@@ -134,6 +145,35 @@ class ScreenTextTest {
     @Test
     fun `leaves out what is past the edges of the screen`() {
         assertEquals(listOf("Here"), read(node("Further down").copy(beyond = true), node("Here")))
+    }
+
+    @Test
+    fun `leaves out what a web page hides behind a button to see more, and ends the rest of that there`() {
+        val screen = screenText(
+            screen(
+                node(null, type = WEB_PAGE, bottom = HEIGHT),
+                node(null, top = 100, bottom = 400, depth = 1),
+                node("The start of a review", top = 100, bottom = 1_200, depth = 2),
+                node("a link in it", top = 360, bottom = 410, depth = 2),
+                node("The end of it", top = 1_200, bottom = 1_300, depth = 2).copy(beyond = true),
+                node("Show more", top = 350, bottom = 400, depth = 2, type = "android.widget.Button"),
+                node("The next review", top = 600, bottom = 1_000, depth = 1),
+            ),
+        )
+
+        assertEquals(listOf("The start of a review" to 350, "Show more" to 400, "The next review" to 1_000), screen.items.map { it.text to it.bottom })
+        assertEquals(TextPlace(ScreenBox(0, 100, WIDTH, 350), goesOnBelow = true), screen.items.first().place)
+    }
+
+    @Test
+    fun `knows the few words on a button of a page from a review with a button around it`() {
+        fun isButton(text: String, inPage: Boolean = true) = screenText(
+            screen(node(null, type = if (inPage) WEB_PAGE else null), node(null, type = "android.widget.Button", depth = 1), node(text, depth = 2)),
+        ).items.single().isButton
+
+        assertTrue(isButton("Tap to show more review"))
+        assertFalse(isButton("Tap to show more review", inPage = false))
+        assertFalse(isButton("The room was quiet and the bed was good, but the shower had only cold water"))
     }
 
     @Test

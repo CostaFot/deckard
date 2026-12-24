@@ -13,14 +13,14 @@ import kotlin.math.abs
  *
  * The article an app shows on a page of its own ([isPage]) is found the same way.
  */
-class WebPage internal constructor(screen: ScreenNodes) {
+class WebPage internal constructor(private val screen: ScreenNodes) {
 
     private val middle = screen.height / 2
     private val pieces: List<PagePiece>
     private val host: String?
 
     init {
-        val boxes = boxesOf(screen.nodes)
+        val boxes = boxesOf(screen.cutShort().nodes)
         pieces = boxes.firstOrNull { it.node.isPage(screen.app) && it.hasSomethingOnScreen }?.let { piecesOf(it, boxes, screen) }.orEmpty()
         host = pieces.asSequence().flatMap { it.boxes }.mapNotNull { it.address?.host() }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
         pieces.forEach(PagePiece::countItself)
@@ -41,7 +41,7 @@ class WebPage internal constructor(screen: ScreenNodes) {
         val posts = picked.groupBy { it.post }.values
             .sortedWith(compareBy({ post -> post.none { it.isWorthEnding } }, { post -> post.minOf { it.distanceTo(middle) } }))
         val texts = posts.asSequence().map { whole(it.ofOneText(), isAlone, MAX_LEADS) }
-        return (texts.firstOrNull { it.first().post != null || it.words() >= SHORT_TEXT_WORDS } ?: texts.firstOrNull())?.asPageText()
+        return (texts.firstOrNull { it.first().post != null || it.words() >= SHORT_TEXT_WORDS } ?: texts.firstOrNull())?.asPageText(lines, picked)
     }
 
     /**
@@ -50,14 +50,15 @@ class WebPage internal constructor(screen: ScreenNodes) {
      * in the middle of an article. Nothing of a [notice] is in it.
      */
     fun textAround(notice: List<ScreenTextItem> = emptyList()): PageText? {
-        leaveOut(piecesFrom(notice.flatMap { it.nodes }), picked = emptyList())
+        val lines = piecesFrom(notice.flatMap { it.nodes })
+        leaveOut(lines, picked = emptyList())
         return pieces
             .filter { it.isOnScreen && it.isProse && !it.isHeading && it in areaAround(listOf(it)).pieces }
             .sortedBy { it.distanceTo(middle) }
             .take(NEAREST)
             .map { whole(listOf(it), isAlone = true, leads = 0) }
             .firstOrNull { text -> text.filter { it.box.role == PARAGRAPH }.words() >= LONG_TEXT_WORDS }
-            ?.asPageText()
+            ?.asPageText(lines, picked = emptyList())
     }
 
     /**
@@ -91,6 +92,36 @@ class WebPage internal constructor(screen: ScreenNodes) {
         pieces.forEach { piece -> piece.isNotice = piece in notice || piece.box.upwards.any { it in boxes } }
     }
 
+    /**
+     * This text with the place of it. When a [notice] lies over all of the text that is on the screen, it is the place of
+     * what is left of what was [picked], such as its title.
+     */
+    private fun List<PagePiece>.asPageText(notice: List<PagePiece>, picked: List<PagePiece>): PageText =
+        coversIn(notice).let { covers -> PageText(joined(), placeNotBehind(covers) ?: picked.placeNotBehind(covers)) }
+
+    /**
+     * What can lie over this text: the lines of a [notice] that share a box with each other and with none of the text. That
+     * can be more than one box, since what a page says about cookies can also be in the text itself, below a video.
+     */
+    private fun List<PagePiece>.coversIn(notice: List<PagePiece>): List<ScreenBox> {
+        val around = flatMapTo(mutableSetOf()) { it.box.upwards }
+        return notice.filter { it.isOnScreen && it !in this }
+            .groupBy { line -> line.box.upwards.takeWhile { it !in around }.lastOrNull() }
+            .filterKeys { it != null }.values
+            .map { lines -> lines.map { it.box }.innermost().node.place(screen).text }
+    }
+
+    /** Where this is as far as it can be seen, which is cut off on either side when there is more of it. */
+    private fun List<PagePiece>.placeNotBehind(covers: List<ScreenBox>): TextPlace? {
+        val places = map { piece -> covers.fold(piece.seenAt) { place, cover -> place?.notBehind(cover) } }
+        return places.together()?.let {
+            it.copy(
+                startsAbove = it.startsAbove || places.first() == null || !first().boxes.first().isOnScreen,
+                goesOnBelow = it.goesOnBelow || places.last() == null || !last().boxes.last().isOnScreen,
+            )
+        }
+    }
+
     /** Whether this is the title of a [notice] that was taken for a text: a few words in one box with a line of it. */
     private fun PagePiece.isTitleOf(notice: List<PagePiece>): Boolean = !isProse && notice.any { it !== this && it.place === place && !it.isLoose }
 
@@ -103,7 +134,7 @@ class WebPage internal constructor(screen: ScreenNodes) {
             val last = texts.lastOrNull()
             if (last != null && (last.last().index + 1..piece.index).none { startsAnother(pieces[it]) }) last += piece else texts += mutableListOf(piece)
         }
-        return texts.minByOrNull { text -> maxOf(text.first().top - middle, middle - text.maxOf { it.bottom }, 0) }.orEmpty()
+        return texts.minByOrNull { text -> maxOf(text.first().seenTop - middle, middle - text.maxOf { it.seenBottom }, 0) }.orEmpty()
     }
 
     /**
@@ -273,7 +304,7 @@ private class Box(val node: NodeText, val number: Int?, val parent: Box?) {
     val role = node.role ?: node.type.orEmpty().substringAfterLast('.')
     val upwards get() = generateSequence(this) { it.parent }
 
-    val isOnScreen: Boolean get() = number != null && node.readable
+    val isOnScreen: Boolean get() = number != null && node.readable && node.bottom > node.top
 
     /** A page itself can be off the screen: what is on it runs on past the end of it on some sites. */
     val hasSomethingOnScreen: Boolean get() = isOnScreen || inside.any { it.hasSomethingOnScreen }
@@ -398,7 +429,10 @@ private class PagePiece(val index: Int, val text: String, val boxes: List<Box>, 
     /** What it is in, from itself up to [other], without the boxes that say nothing about it. */
     fun kindIn(other: Box): List<String> = box.upwards.takeWhile { it !== other }.map { it.role }.filter { it !in PLAIN }.toList()
 
-    fun distanceTo(middle: Int): Int = maxOf(top - middle, middle - bottom, 0)
+    val seenTop = seenAt?.text?.top ?: top
+    val seenBottom = seenAt?.text?.bottom ?: bottom
+
+    fun distanceTo(middle: Int): Int = maxOf(seenTop - middle, middle - seenBottom, 0)
 
     /** Whether it says when something was posted. A heading can have a date too, but that is what comes after it. */
     val isDate = !isHeading && !isSetIn && words <= FEW_WORDS_WITH_DATE && boxes.any { box ->
@@ -451,7 +485,8 @@ private fun piecesOf(page: Box, boxes: List<Box>, screen: ScreenNodes): List<Pag
         val hasSize = node.pageBottom > node.pageTop && node.right > node.left
         val own = node.longerText()?.takeIf { node.readable && (hasSize || !isWeb && node.beyond) }?.let {
             val place = if (box.isOnScreen) node.place(screen) else null
-            TextPiece(it, node.pageTop, node.pageBottom, listOf(numbers.getValue(box)), inPage = isWeb, isPicture = node.isPicture, place = place)
+            val onButton = box.upwards.any { it.role in BUTTONS }
+            TextPiece(it, node.pageTop, node.pageBottom, listOf(numbers.getValue(box)), inPage = isWeb, isPicture = node.isPicture, onButton = onButton, place = place)
         }
         val inside = box.inside.flatMap(::read)
         val isLabel = isWeb && own != null && inside.filterNot { it.isPicture }.sumOf { it.text.length } > own.text.length
@@ -483,14 +518,6 @@ private fun List<Box>.innermost(): Box = drop(1).fold(first()) { box, other ->
 private fun Collection<PagePiece>.words(): Int = sumOf { it.words }
 
 private fun List<PagePiece>.joined(): String = joinToString("\n\n") { it.text }
-
-/** This text with the place of it, which is cut off on either side when there is more of it than can be seen. */
-private fun List<PagePiece>.asPageText(): PageText {
-    val place = map { it.seenAt }.together()
-    val startsAbove = firstOrNull()?.boxes?.first()?.isOnScreen == false
-    val goesOnBelow = lastOrNull()?.boxes?.last()?.isOnScreen == false
-    return PageText(joined(), place?.copy(startsAbove = place.startsAbove || startsAbove, goesOnBelow = place.goesOnBelow || goesOnBelow))
-}
 
 private fun String.countWords(): Int = squash().let { if (it.isEmpty()) 0 else it.split(' ').size }
 

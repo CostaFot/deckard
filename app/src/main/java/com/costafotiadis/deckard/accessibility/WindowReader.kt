@@ -26,10 +26,10 @@ internal class WindowReader(private val root: AccessibilityNodeInfo, private val
     }
 
     /** Everything read so far. */
-    val nodes: ScreenNodes get() = ScreenNodes(app, width, height, buildList { top.addTo(this) })
+    val nodes: ScreenNodes get() = ScreenNodes(app, width, height, live().map { it.copy })
 
     /** The live node that [nodes] has a copy of at this [index]. */
-    fun nodeAt(index: Int): AccessibilityNodeInfo = buildList { top.addLiveTo(this) }[index]
+    fun nodeAt(index: Int): AccessibilityNodeInfo = live()[index].info
 
     /** Whether there is a page in front with text of it on the screen, so that there may be more of that to read. */
     val hasPage: Boolean get() = middleOfPage() != null
@@ -41,14 +41,10 @@ internal class WindowReader(private val root: AccessibilityNodeInfo, private val
     val middle = ScreenBox(0, height / 3, width, height * 2 / 3)
 
     /** Everything on the screen that says something, in reading order. Nothing is added here when more is read. */
-    val texts: List<LiveText> = buildList {
-        fun look(node: LiveNode) {
-            val text = node.copy.longerText()
-            if (node.copy.readable && text != null) add(LiveText(node.info, text, node.bounds.toBox()))
-            node.inside.values.forEach(::look)
-        }
-        look(top)
-    }
+    val texts: List<LiveText> = live().filter { it.copy.readable && !it.copy.beyond }
+        .mapNotNull { node -> node.copy.longerText()?.let { LiveText(node.info, it, node.bounds.toBox()) } }
+
+    private fun live(): List<LiveNode> = buildList { top.addTo(this) }
 
     /**
      * Copies [node] and what is under it, parents first. A web page exposes all of itself, however
@@ -141,26 +137,20 @@ internal class WindowReader(private val root: AccessibilityNodeInfo, private val
 
     /**
      * What is at this [place] in the node, read now if it was not on the screen. It counts as out of sight whatever
-     * it says about that itself: Chrome takes the hidden end of a text that is cut short for one that can be seen.
+     * it says about that itself.
      */
     private fun LiveNode.at(place: Int): LiveNode? = inside[place] ?: info.childWithAllInside(place)?.let { copy(it, place, parent = this, isLate = true) }
 
     /** The text on the screen nearest to the middle of it, out of those that are part of a page. */
-    private fun middleOfPage(): LiveNode? {
-        val onPage = mutableListOf<LiveNode>()
-        fun look(node: LiveNode) {
-            if (node.inPage && !node.copy.beyond && node.copy.readable && node.copy.longerText() != null) onPage += node
-            node.inside.values.forEach(::look)
-        }
-        look(top)
-        return onPage.minByOrNull { maxOf(it.copy.top - height / 2, height / 2 - it.copy.bottom, 0) }
-    }
+    private fun middleOfPage(): LiveNode? = live().zip(nodes.cutShort().nodes)
+        .filter { (node, seen) -> node.inPage && !seen.beyond && seen.readable && seen.bottom > seen.top && seen.longerText() != null }
+        .minByOrNull { (_, seen) -> maxOf(seen.top - height / 2, height / 2 - seen.bottom, 0) }?.first
 
     private fun copy(info: AccessibilityNodeInfo, place: Int, parent: LiveNode?, isLate: Boolean = false): LiveNode {
         count++
         val bounds = Rect().also(info::getBoundsInScreen)
         val inPage = parent != null && (parent.inPage || parent.copy.isPage(app))
-        val beyond = inPage && (isLate || !info.isVisibleToUser)
+        val beyond = inPage && (isLate || !info.isVisibleToUser || info.extras.getBoolean(HIDDEN))
         val node = LiveNode(info, bounds, info.toText(bounds, depth = (parent?.copy?.depth ?: -1) + 1, beyond), inPage, place, parent)
         parent?.inside?.put(place, node)
         return node
@@ -217,14 +207,9 @@ internal class WindowReader(private val root: AccessibilityNodeInfo, private val
     ) {
         val inside = TreeMap<Int, LiveNode>()
 
-        fun addTo(nodes: MutableList<NodeText>) {
-            nodes += copy
+        fun addTo(nodes: MutableList<LiveNode>) {
+            nodes += this
             inside.values.forEach { it.addTo(nodes) }
-        }
-
-        fun addLiveTo(nodes: MutableList<AccessibilityNodeInfo>) {
-            nodes += info
-            inside.values.forEach { it.addLiveTo(nodes) }
         }
     }
 
@@ -240,6 +225,9 @@ internal class WindowReader(private val root: AccessibilityNodeInfo, private val
         const val ROLE_READ_OUT = "AccessibilityNodeInfo.roleDescription"
         const val FIREFOX_WORDS = "text leaf"
         const val LINK_ADDRESS = "AccessibilityNodeInfo.targetUrl"
+
+        /** What Chrome says of a text that is hidden by a box it is in. Otherwise it takes that for one that can be seen. */
+        const val HIDDEN = "AccessibilityNodeInfo.offscreen"
         const val PAGE_LEFT = "AccessibilityNodeInfo.unclippedLeft"
         const val PAGE_TOP = "AccessibilityNodeInfo.unclippedTop"
         const val PAGE_RIGHT = "AccessibilityNodeInfo.unclippedRight"

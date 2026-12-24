@@ -1,6 +1,7 @@
 package com.costafotiadis.deckard.accessibility
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -158,6 +159,71 @@ class WebPageTest {
     }
 
     @Test
+    fun `judges all of a review that is cut short, and says where the part of it is that can be seen`() {
+        val page = browser(
+            box("section", box("section", box("section", prose("First"), prose("Second"), prose("Third")), *signed("jane")), box("section", prose("Another"), *signed("john"))),
+            scrolledTo = "First",
+        )
+        val (first, second, third) = listOf("First", "Second", "Third").map { start -> page.nodes.nodes.indexOfFirst { it.text?.startsWith(start) == true } }
+        val nodes = page.nodes.nodes
+        val moved = nodes[third].bottom - nodes[second].top - LINE
+        val cut = page.nodes.copy(
+            nodes = nodes.mapIndexed { i, node ->
+                when {
+                    i == first - 1 -> node.copy(bottom = nodes[second].top + LINE, pageBottom = nodes[second].top + LINE)
+                    i == third -> node.copy(beyond = true)
+                    i > third -> node.copy(top = node.top - moved, bottom = node.bottom - moved, pageTop = node.pageTop - moved, pageBottom = node.pageBottom - moved)
+                    else -> node
+                }
+            },
+        )
+        val picked = screenText(cut).items.filter { it.text.startsWith("First") || it.text.startsWith("Second") }
+
+        val review = WebPage(cut).wholeText(picked, isAlone = false)
+        assertEquals(listOf("First", "Second", "Third"), review.starts())
+        assertEquals(TextPlace(ScreenBox(0, 0, WIDTH, nodes[second].top + LINE), goesOnBelow = true), review?.place)
+    }
+
+    @Test
+    fun `says that a text ends where a notice lies over it`() {
+        val page = browser(box("main", prose("First", words = 400)), cookies(), scrolledTo = "First").withDialogFrom(1700)
+        val (text, notice) = listOf(page.startingWith("First"), page.startingWith("Cookies", "Accept"))
+
+        assertEquals(HEIGHT, WebPage(page.nodes).wholeText(text, isAlone = true)?.place?.text?.bottom)
+        assertEquals(1700, WebPage(page.nodes).wholeText(text, isAlone = true, notice)?.place?.text?.bottom)
+        assertEquals(1700, WebPage(page.nodes).textAround(notice)?.place?.text?.bottom)
+    }
+
+    @Test
+    fun `a notice lies over a text that says something about cookies itself`() {
+        val video = box("section", text("staticText", "By clicking to watch this video, you agree to our privacy policy"))
+        val page = browser(box("main", prose("First"), video, prose("Second", words = 400)), cookies(), scrolledTo = "First").withDialogFrom(1700)
+        val (text, notice) = listOf(page.startingWith("First", "Second"), page.startingWith("By clicking", "Cookies", "Accept"))
+
+        assertEquals(1700, WebPage(page.nodes).wholeText(text, isAlone = true, notice)?.place?.text?.bottom)
+    }
+
+    @Test
+    fun `the first few lines of a text can be all that a notice leaves of it`() {
+        val page = browser(box("main", prose("First", words = 20), prose("Second", words = 400)), cookies(), scrolledTo = "First").withDialogFrom(200)
+        val (text, notice) = listOf(page.startingWith("First", "Second"), page.startingWith("Cookies", "Accept"))
+
+        assertEquals(TextPlace(ScreenBox(0, 0, WIDTH, 3 * LINE), goesOnBelow = true), WebPage(page.nodes).wholeText(text, isAlone = true, notice)?.place)
+    }
+
+    @Test
+    fun `when a notice hides all of a text, its place is that of what goes with it`() {
+        val page = browser(box("main", box("figure", text("staticText", "A dog on a beach at noon")), prose("First", words = 400)), cookies(), scrolledTo = "A dog")
+            .withDialogFrom(LINE)
+        val (caption, text, notice) = listOf(page.startingWith("A dog"), page.startingWith("First"), page.startingWith("Cookies", "Accept"))
+        val whole = WebPage(page.nodes).wholeText(caption + text, isAlone = true, notice)
+
+        assertEquals(listOf("First"), whole.starts())
+        assertEquals(caption.single().place?.copy(goesOnBelow = true), whole?.place)
+        assertNull(WebPage(page.nodes).wholeText(text, isAlone = true, notice)?.place)
+    }
+
+    @Test
     fun `knows that a text starts above the screen and goes on below it, also when no paragraph of it is cut off`() {
         val article = box("article", prose("First"), prose("Second"), *Array(5) { prose("Part $it") })
         val top = browser(article, scrolledTo = "First")
@@ -296,6 +362,17 @@ class WebPageTest {
     }
 
     @Test
+    fun `the button to see more is no part of the text it lies over`() {
+        val review = box("section", text("genericContainer", "It rained for most of the day we were there. ".repeat(8)), box("button", text("staticText", "Show more")))
+        val page = browser(box("main", review), scrolledTo = "It rained")
+        val picked = page.items.filter { it.text.startsWith("It rained") }
+
+        assertEquals(1, picked.size)
+        assertFalse(picked.single().text.endsWith("Show more"))
+        assertFalse(WebPage(page.nodes).wholeText(picked, isAlone = false)?.text.orEmpty().endsWith("Show more"))
+    }
+
+    @Test
     fun `puts a paragraph back together that is cut up at its links`() {
         val page = browser(
             box("article", box("paragraph", text("staticText", "It says "), link("on this page", "$SITE/page"), text("staticText", " that it rained for most of the day")), prose("Second")),
@@ -399,6 +476,25 @@ class WebPageTest {
     private fun SavedPage.whole(picked: String, isAlone: Boolean): List<String> =
         WebPage(nodes).wholeText(items.filter { it.text.startsWith(picked) }, isAlone).starts()
 
+    private fun SavedPage.startingWith(vararg starts: String): List<ScreenTextItem> = items.filter { item -> starts.any(item.text::startsWith) }
+
+    /** This page with the dialog at the end of it over the screen instead, from [top] down. */
+    private fun SavedPage.withDialogFrom(top: Int): SavedPage {
+        val dialog = nodes.nodes.indexOfFirst { it.role == "dialog" }
+        val up = nodes.nodes[dialog].bottom - HEIGHT
+        return SavedPage(
+            nodes.copy(
+                nodes = nodes.nodes.mapIndexed { i, node ->
+                    when {
+                        i < dialog -> node
+                        i == dialog -> node.copy(top = top, bottom = HEIGHT, pageTop = top, pageBottom = HEIGHT, beyond = false)
+                        else -> node.copy(top = node.top - up, bottom = node.bottom - up, pageTop = node.pageTop - up, pageBottom = node.pageBottom - up, beyond = false)
+                    }
+                },
+            ),
+        )
+    }
+
     private fun PageText?.starts(): List<String> = this?.text.starts()
 
     private fun String?.starts(): List<String> = orEmpty().split("\n\n").starts()
@@ -416,6 +512,8 @@ class WebPageTest {
         box("button", text("staticText", "Share")),
         box("section", text("staticText", "answered 2 December 2026 at 10:04"), link(author, "$SITE/user/$author")),
     )
+
+    private fun cookies() = box("dialog", prose("Cookies", words = 20), box("button", text("staticText", "Accept")))
 
     private fun remark(start: String, author: String) = box("listitem", prose(start), box("section", link(author, "$SITE/user/$author"), text("staticText", "2 December 2026 at 10:04")))
 
@@ -441,7 +539,8 @@ class WebPageTest {
             nodes += node(node.text, top = top, depth = depth)
             val ownHeight = if (node.text == null) 0 else LINE + node.text.split(' ').size / WORDS_ON_A_LINE * LINE
             val bottom = node.inside.fold(top + ownHeight) { y, child -> add(child, y, depth + 1) }
-            nodes[index] = nodes[index].copy(type = "android.view.View", role = node.role, id = node.id, link = node.link, bottom = bottom)
+            val type = if (node.role == "button") "android.widget.Button" else "android.view.View"
+            nodes[index] = nodes[index].copy(type = type, role = node.role, id = node.id, link = node.link, bottom = bottom)
             return bottom
         }
         nodes += node(null, type = type, top = 0, bottom = HEIGHT)

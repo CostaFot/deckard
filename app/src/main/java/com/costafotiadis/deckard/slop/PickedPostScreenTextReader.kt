@@ -73,7 +73,7 @@ class PickedPostScreenTextReader @Inject constructor(
             ifSuccess = { text ->
                 hasEnough.set(text == null || text.pieces.isNotEmpty() && !text.isAlone)
                 val whole = text?.let { page.await()?.wholeOf(it) }
-                (whole?.place ?: text?.place)?.let(onPostFound)
+                (if (whole == null) text?.place else whole.place)?.let(onPostFound)
                 val said = whole?.text ?: text?.text.orEmpty()
                 logDebug { "picked ${wordCount(text?.text.orEmpty())} words in $took, ${wordCount(said)} with the rest" }
                 found(said)

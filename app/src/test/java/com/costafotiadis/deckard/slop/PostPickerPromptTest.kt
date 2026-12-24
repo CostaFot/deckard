@@ -29,6 +29,11 @@ class PostPickerPromptTest {
     }
 
     @Test
+    fun `says which pieces are buttons`() {
+        assertEquals("1 | 2 words | Good book\n2 | button | Show more", PostPickerPrompt.question(listOf("Good book", "Show more"), buttons = setOf(1)))
+    }
+
+    @Test
     fun `picks the text covering the middle, or the one whose header does`() {
         val covering = screen("Brian's post" to 1000..1140, "Antoine's post" to 1150..1300, "Eva's post" to 1450..1600)
         assertEquals("Antoine's post", pick(covering, 1, 2, 3, kind = Listing))
@@ -155,6 +160,17 @@ class PostPickerPromptTest {
         assertEquals("", pick(screen, 0))
         assertEquals("", pick(screen, 7, -1))
         assertNull(pick(screen, kind = Notice))
+    }
+
+    @Test
+    fun `a button is not a text when it is named as one, and no part of the text next to it`() {
+        val review = ScreenTextItem("The review", 500, 900, inPage = true)
+        val more = ScreenTextItem("Show more", 900, 960, inPage = true, isButton = true)
+        val like = ScreenTextItem("Like", 1180, 1240, inPage = true, isButton = true)
+        val screen = ScreenText(listOf(review, more, ScreenTextItem("5 likes", 1000, 1050, inPage = true), like), height = 2400)
+
+        val picked = PostPickerPrompt.textInTheMiddle(ApiClaudeScreen(ManyTexts, emptyList(), listOf(1, 2, 4), emptyList()), screen)
+        assertEquals(PickedText(listOf(review), isAlone = false), picked)
     }
 
     @Test

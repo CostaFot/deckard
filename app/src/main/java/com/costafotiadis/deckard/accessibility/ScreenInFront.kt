@@ -36,7 +36,7 @@ internal class ScreenInFront(private val service: DeckardAccessibilityService, p
 
     override suspend fun linesIn(area: ScreenBox): List<TextLine> = withContext(Dispatchers.Default) {
         service.awaitBack()
-        textsNow(area).flatMap { it.node.lines() }
+        textsNow(area).flatMap { it.node.lines() }.filter { (it.box.top + it.box.bottom) / 2 in area.top..area.bottom }
     }
 
     /**

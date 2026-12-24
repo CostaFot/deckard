@@ -6,6 +6,7 @@ import com.costafotiadis.deckard.accessibility.PageReader
 import com.costafotiadis.deckard.accessibility.ScreenNodes
 import com.costafotiadis.deckard.accessibility.ScreenText
 import com.costafotiadis.deckard.accessibility.ScreenTextCapturer
+import com.costafotiadis.deckard.accessibility.TextPlace
 import com.costafotiadis.deckard.accessibility.WebPage
 import com.costafotiadis.deckard.accessibility.screenText
 import com.costafotiadis.deckard.di.NetworkModule
@@ -29,6 +30,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
+import kotlin.math.abs
 import kotlin.time.Duration
 import kotlin.time.measureTimedValue
 
@@ -82,12 +84,13 @@ class SavedScreensTest {
         assertEquals(emptyMap<String, Pair<Int, Int>>(), alwaysRight.filterValues { (right, all) -> right * 10 < all * 9 })
     }
 
-    private suspend fun read(screen: SavedScreen, mode: FindMode, picker: PostPicker): String {
+    private suspend fun read(screen: SavedScreen, mode: FindMode, picker: PostPicker): Found {
         val capturer = ScreenTextCapturer().apply { setHandler { screen.text } }
         val store = mockk<FindModeStore> { every { selected } returns MutableStateFlow(mode) }
-        return when (val result = PickedPostScreenTextReader(capturer, picker, store).read {}) {
-            is ScreenReadResult.Text -> result.value
-            is ScreenReadResult.Unavailable -> ""
+        var place: TextPlace? = null
+        return when (val result = PickedPostScreenTextReader(capturer, picker, store).read(onPostFound = { place = it }) {}) {
+            is ScreenReadResult.Text -> Found(result.value, place)
+            is ScreenReadResult.Unavailable -> Found("", place = null)
         }
     }
 
@@ -108,16 +111,20 @@ class SavedScreensTest {
         builtIn = mapOf(AiProvider.Claude to checkNotNull(ApiKey.from(BuildConfig.ANTHROPIC_API_KEY))),
     )
 
-    private fun String.preview() = "${wordCount(this)} words, ${squashed().take(60)} … ${squashed().takeLast(40)}"
-
     private fun List<Duration>.at(share: Double) = this[(size * share).toInt().coerceAtMost(lastIndex)]
 
     private class SavedScreen(val name: String, val label: Label, val text: ScreenText)
 
+    /** The [text] that would be judged, and the [place] that would be marked. */
+    private class Found(val text: String, val place: TextPlace?) {
+        fun preview() = "${wordCount(text)} words, ${text.squashed().take(60)} … ${text.squashed().takeLast(40)}, from ${place?.text?.top} to ${place?.text?.bottom}"
+    }
+
     /**
      * What the text of a screen has to be like, and whether the rules for its app should find it.
      * [tooShort] is a screen with nothing on it that is long enough to judge, and [mayBeTooShort] one
-     * where that is an acceptable answer.
+     * where that is an acceptable answer. [seen] is where the part of the text that shows starts and ends, in
+     * pixels from the top, give or take a line.
      */
     @Serializable
     private data class Label(
@@ -129,14 +136,17 @@ class SavedScreensTest {
         val ends: List<String> = emptyList(),
         val has: List<String> = emptyList(),
         val hasNot: List<String> = emptyList(),
+        val seen: List<Int> = emptyList(),
     ) {
-        fun fits(found: String): Boolean {
-            val isShort = wordCount(found) < MIN_WORDS_TO_DETECT
+        fun fits(found: Found): Boolean {
+            val isShort = wordCount(found.text) < MIN_WORDS_TO_DETECT
             if (tooShort || (mayBeTooShort && isShort)) return isShort
-            val text = found.squashed()
+            val text = found.text.squashed()
+            val marked = found.place?.text?.let { listOf(it.top, it.bottom) }.orEmpty()
             return (starts.isEmpty() || starts.any { text.startsWith(it.squashed()) }) &&
                 (ends.isEmpty() || ends.any { text.endsWith(it.squashed()) }) &&
-                has.all { it.squashed() in text } && hasNot.none { it.squashed() in text }
+                has.all { it.squashed() in text } && hasNot.none { it.squashed() in text } &&
+                (seen.isEmpty() || marked.isNotEmpty() && seen.zip(marked).all { (label, mark) -> abs(label - mark) <= LINE })
         }
     }
 
@@ -149,6 +159,7 @@ class SavedScreensTest {
 
     private companion object {
         const val PARALLEL_CALLS = 5
+        const val LINE = 60
 
         fun String.squashed(): String = replace('\u2019', '\'').replace('\u2018', '\'').split(Regex("[\\s\\u00A0]+"))
             .filter { it.isNotEmpty() }.joinToString(" ").trimStart('"', '\u201C', ' ')

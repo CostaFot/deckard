@@ -339,6 +339,15 @@ key does not go through `DeckardVoice`: somebody is there to put something right
        joined with the owner's reply (`ScreenTextItem.isWhole`). The name over that reply is left out as
        well: Claude takes a long one for a text, and then it was picked over the review above it. Maps
        translates reviews by itself and says so nowhere, so what gets judged can be a translation.
+       **A text cut short with "Show more"** on a web page sits in a box that is too small for it. What such a
+       box hides altogether counts as out of sight (`NodeText.beyond`): Firefox says so the way Android does,
+       Chrome only in an extra of the node (`AccessibilityNodeInfo.offscreen`). But of a text that is hidden in
+       part, both say that it runs on over the reviews below it. `cutShort()` (`accessibility/CutShort.kt`) has
+       it end where the box does, or at the button that lies over the end of it. In Firefox a box that hides
+       something says that it scrolls. In Chrome it does not, and most boxes that are too small just let a text
+       stick out, so there it takes a sign: a button, something hidden in the same box, or the next thing on
+       the page right where the text would go on. Only the `top` and `bottom` of a node change and none goes
+       missing, since what Claude picked is found again by counting them.
     2. `postByRules()` (`accessibility/AppRules.kt`) looks for the post without asking anybody, in the
        three apps it knows: **Reddit, LinkedIn and Gmail**. In the first two every post, comment and
        advert is an entry of a scrolling list, so the entry under the middle of the screen is the post.
@@ -368,7 +377,9 @@ key does not go through `DeckardVoice`: somebody is there to put something right
        toward "AI". **The app, not Claude, chooses** the text covering the middle of the screen, from
        where the pieces sit, because with thinking off Haiku cannot judge positions. A web page goes on
        saying what is behind a cookie notice, so Claude names the pieces of the notice too, and text
-       behind one that takes up the middle is not judged.
+       behind one that takes up the middle is not judged. His marks stop where a notice lies over the end of a
+       text (`TextPlace.notBehind`). The list says which pieces are a button, and those are never a text. A line
+       in the prompt to explain that made other screens worse.
     5. **All of the text is judged, and not just the part on the screen** (COS-471). There are two ways to the
        rest, and an app that has neither, or a post that has nothing out of sight, costs no time:
         - **A page that is all there** (`WebPage`): Chrome, Firefox, the emails in Gmail and the articles in
@@ -379,7 +390,8 @@ key does not go through `DeckardVoice`: somebody is there to put something right
           screen. Which of it is the same text is told from
           how the page is built: the paragraphs of a text sit side by side in one box and what goes around it
           sits in others. A second question to Claude was tried on 90 pages, took longer and did worse. With
-          several texts on the screen the next name or button is where one ends. A question, an answer or a
+          several texts on the screen the next name or button is where one ends, and so is a short line or a
+          link on a line of its own, which can leave out half of a review (COS-544). A question, an answer or a
           comment is told from the rest of its page by saying who wrote it and when, as the ones next to it
           do (`findPosts`). What Claude calls a notice stays out along with the rest of its box, such as
           Wikipedia's request to donate. Firefox says less than Chrome: a link has no address, plain boxes
@@ -397,9 +409,10 @@ key does not go through `DeckardVoice`: somebody is there to put something right
           has a say in what comes before the first paragraph, since it took the last line of a story for a
           link now and then. About 800 words a second from the top of a post and half that from further
           down, and after 12 seconds it gives up (COS-506).
-- **`screenshots/picker/check.py` scores all of this** on 259 saved screens, by running the app's own
-  code on them (`SavedScreensTest`) and asking Claude three times about each: 256 and 258 came out right
-  every time in two runs on 2026-12-24, half of the answers in under 0.7 s, for under ten cents. **Run it after touching a
+- **`screenshots/picker/check.py` scores all of this** on 273 saved screens, by running the app's own
+  code on them (`SavedScreensTest`) and asking Claude three times about each: 272 and 271 came out right
+  every time in two runs on 2026-12-24, half of the answers in under 0.7 s, for under ten cents. On the ones
+  that are cut short it checks where the marks go as well (`seen`). **Run it after touching a
   prompt, a rule or `ScreenText.kt`.** A prompt tried through Claude Code instead looks fine when it is
   not. Its answers differ a little from one time to the next, so before blaming a change for a screen that
   is wrong once in three times, ask about it on `main` as well. A few more words in the prompt for one kind

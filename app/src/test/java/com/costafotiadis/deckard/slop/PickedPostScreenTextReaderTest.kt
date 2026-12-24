@@ -72,6 +72,16 @@ class PickedPostScreenTextReaderTest {
     }
 
     @Test
+    fun `says nothing about where a text is that is behind a notice`() = runTest {
+        val (text, notice) = PARAGRAPHS.take(2).mapIndexed { i, paragraph -> ScreenTextItem(paragraph, 0, 90, nodes = listOf(i + 1), place = PLACE) }
+        val page = WebPage(ScreenNodes("com.android.chrome", 100, 100, listOf(page(), paragraph(0, text.text), paragraph(0, notice.text))))
+        givenScreen(ANY_APP.copy(rest = PageReader { page }))
+        picker.picked = Result.Success(PickedText(listOf(text), isAlone = true, listOf(notice)))
+
+        assertEquals(listOf("captured", "released", "asked about the screen"), orderOfReading())
+    }
+
+    @Test
     fun `says nothing about where a post is that goes past under him`() = runTest {
         val post = RulesPost(listOf("The post"), "The post", certain = listOf("The post"), place = PLACE)
         val long = ANY_APP.copy(hasRules = true, post = post, long = PostReader { post })
