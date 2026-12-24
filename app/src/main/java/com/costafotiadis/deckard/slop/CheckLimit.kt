@@ -5,7 +5,7 @@ import com.costafotiadis.textresource.TextResource
 
 /**
  * The most of one text that is sent to the detector, which charges by the word. Of a longer one only
- * the start is judged, and the report card says so.
+ * the start is judged, and he says so.
  *
  * It is there for the really big texts and not to save on the everyday ones, so [Default] sits well
  * above a long blog post.

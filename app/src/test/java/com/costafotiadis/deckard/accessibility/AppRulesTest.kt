@@ -194,7 +194,7 @@ class AppRulesTest {
             words("From john, Posted 1 day ago, The post below, 3 upvotes, 1 comment", 1720, 2300),
         )
 
-        assertEquals(RulesPost(listOf("The post above"), "The post above"), post)
+        assertEquals(RulesPost(listOf("The post above"), "The post above"), post?.wherever())
     }
 
     @Test
@@ -210,7 +210,7 @@ class AppRulesTest {
             words(LONG, 1820, 2300),
         )
 
-        assertEquals(certain("What Jane wrote, all of it, from start to end"), post)
+        assertEquals(certain("What Jane wrote, all of it, from start to end"), post?.wherever())
     }
 
     @Test
@@ -228,7 +228,7 @@ class AppRulesTest {
             node(LONG, top = 1000, bottom = 2300, depth = 3),
         )
 
-        assertEquals(certain(LONG), post)
+        assertEquals(certain(LONG), post?.wherever())
     }
 
     @Test
@@ -244,7 +244,7 @@ class AppRulesTest {
             words("Reply", 1600, 1700),
         )
 
-        assertEquals(certain(LONG), post)
+        assertEquals(certain(LONG), post?.wherever())
     }
 
     @Test
@@ -260,9 +260,9 @@ class AppRulesTest {
         )
         val longer = "$LONG and more"
 
-        assertEquals(certain(LONG), post(LONG, longer, secondTop = 1900))
-        assertEquals(certain(longer), post(LONG, longer, secondTop = 1300))
-        assertEquals(certain(LONG), post("Read this", LONG, secondTop = 1900))
+        assertEquals(certain(LONG), post(LONG, longer, secondTop = 1900)?.wherever())
+        assertEquals(certain(longer), post(LONG, longer, secondTop = 1300)?.wherever())
+        assertEquals(certain(LONG), post("Read this", LONG, secondTop = 1900)?.wherever())
     }
 
     @Test
@@ -293,7 +293,7 @@ class AppRulesTest {
             node("Slide two", top = 700, bottom = 2000, left = 720, right = WIDTH, depth = 4),
         )
 
-        assertEquals(certain(written), post)
+        assertEquals(certain(written), post?.wherever())
     }
 
     @Test
@@ -410,7 +410,69 @@ class AppRulesTest {
         assertNull(find(GMAIL, words("Somebody wrote this and it is long enough", 300, 2300)))
     }
 
+    @Test
+    fun `a post comes with where it is, and where the entry of the list is that it is in`() {
+        val place = find(
+            LINKEDIN,
+            list(),
+            row(300, 1800),
+            words("Jane Smith", 300, 400),
+            words(LONG, 420, 900),
+            words("Like", 1700, 1800),
+        )?.place
+
+        assertEquals(TextPlace(text = ScreenBox(0, 420, WIDTH, 900), whole = ScreenBox(0, 300, WIDTH, 1800)), place)
+    }
+
+    @Test
+    fun `the place of a comment on Reddit goes from its first sentence to its last`() {
+        val place = find(
+            REDDIT,
+            list(),
+            row(300, 1500),
+            words("Level 1 comment by jane, 2 hours ago, 3 votes", 300, 400),
+            words("The first half of what she said", 420, 700),
+            words("and the other half of it too", 710, 1300),
+            words("3 votes", 1400, 1500),
+        )?.place
+
+        assertEquals(TextPlace(text = ScreenBox(0, 420, WIDTH, 1300), whole = ScreenBox(0, 300, WIDTH, 1500)), place)
+    }
+
+    @Test
+    fun `nobody knows where in a card on Reddit its text is`() {
+        val label = "From travel, Posted 3 hours ago, Lost in Rome, 12 upvotes, 4 comments"
+        val place = find(REDDIT, list(), row(300, 1900), words(label, 300, 1900))?.place
+
+        assertEquals(TextPlace(text = ScreenBox(0, 300, WIDTH, 1900), isCard = true), place)
+    }
+
+    @Test
+    fun `a text that is cut off by the list it is in goes on there`() {
+        fun placeOf(top: Int, bottom: Int) = find(
+            LINKEDIN,
+            list().copy(above = true, below = true),
+            row(280, HEIGHT),
+            words(LONG, top, bottom),
+        )?.place
+
+        assertEquals(true to true, placeOf(280, HEIGHT)?.run { startsAbove to goesOnBelow })
+        assertEquals(true to false, placeOf(280, 1900)?.run { startsAbove to goesOnBelow })
+        assertEquals(false to true, placeOf(600, HEIGHT)?.run { startsAbove to goesOnBelow })
+        assertEquals(false to false, placeOf(600, 1900)?.run { startsAbove to goesOnBelow })
+    }
+
+    @Test
+    fun `a text that describes more than it draws goes on out of sight`() {
+        val place = find(LINKEDIN, list(), row(300, 1800), node("The start of it… more", LONG, top = 400, bottom = 600, depth = 2))?.place
+
+        assertEquals(true, place?.goesOnBelow)
+        assertEquals(false, place?.startsAbove)
+    }
+
     private fun certain(text: String) = RulesPost(listOf(text), text, certain = listOf(text))
+
+    private fun RulesPost.wherever() = copy(place = null)
 
     private fun find(app: String, vararg nodes: NodeText) = screenText(screen(*nodes, app = app)).post
 

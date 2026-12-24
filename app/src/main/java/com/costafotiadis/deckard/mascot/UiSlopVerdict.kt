@@ -28,3 +28,6 @@ data class UiSlopVerdict(
     val confidence: String,
     val parts: List<TextPart> = emptyList(),
 )
+
+/** A stretch of a judged text that was written one way. */
+data class TextPart(val label: SlopLabel, val text: String)

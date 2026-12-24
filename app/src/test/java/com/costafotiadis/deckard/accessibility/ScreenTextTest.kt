@@ -64,7 +64,9 @@ class ScreenTextTest {
     fun `keeps the order of the app and clips a piece to the screen`() {
         val screen = screenText(screen(node("menu", top = 500, bottom = HEIGHT + 400), node("article", top = -50, bottom = 90)))
 
-        assertEquals(listOf(ScreenTextItem("menu", 500, HEIGHT, nodes = listOf(0)), ScreenTextItem("article", 0, 90, nodes = listOf(1))), screen.items)
+        val menu = ScreenTextItem("menu", 500, HEIGHT, nodes = listOf(0), place = TextPlace(ScreenBox(0, 500, WIDTH, HEIGHT), goesOnBelow = true))
+        val article = ScreenTextItem("article", 0, 90, nodes = listOf(1), place = TextPlace(ScreenBox(0, 0, WIDTH, 90), startsAbove = true))
+        assertEquals(listOf(menu, article), screen.items)
     }
 
     @Test

@@ -110,6 +110,19 @@ class SlopVerdictMapperTest {
     }
 
     @Test
+    fun `a window is called by how much of a machine is in it`() {
+        fun labelOf(window: String?) = mapper.map(
+            ApiPangramDetection(stage = "STAGE_SUCCESS", windows = listOf(ApiPangramWindow(text = "seg", label = window))),
+        ).windows.single().label
+
+        assertEquals(SlopLabel.HUMAN, labelOf("Human Written"))
+        assertEquals(SlopLabel.ASSISTED, labelOf("Lightly AI-Assisted"))
+        assertEquals(SlopLabel.ASSISTED, labelOf("Moderately AI-Assisted"))
+        assertEquals(SlopLabel.AI, labelOf("AI-Generated"))
+        assertEquals(SlopLabel.HUMAN, labelOf(null))
+    }
+
+    @Test
     fun `null fields fall back to safe defaults`() {
         val verdict = mapper.map(ApiPangramDetection(stage = "STAGE_SUCCESS"))
 

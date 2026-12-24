@@ -5,10 +5,12 @@ import com.costafotiadis.deckard.accessibility.NodeText
 import com.costafotiadis.deckard.accessibility.PageReader
 import com.costafotiadis.deckard.accessibility.PostReader
 import com.costafotiadis.deckard.accessibility.RulesPost
+import com.costafotiadis.deckard.accessibility.ScreenBox
 import com.costafotiadis.deckard.accessibility.ScreenNodes
 import com.costafotiadis.deckard.accessibility.ScreenText
 import com.costafotiadis.deckard.accessibility.ScreenTextCapturer
 import com.costafotiadis.deckard.accessibility.ScreenTextItem
+import com.costafotiadis.deckard.accessibility.TextPlace
 import com.costafotiadis.deckard.accessibility.WebPage
 import com.costafotiadis.deckard.net.ServiceFailure
 import io.mockk.every
@@ -36,6 +38,46 @@ class PickedPostScreenTextReaderTest {
 
         assertEquals(ScreenReadResult.Text("Picked"), result)
         assertEquals(listOf("captured", "released", "asked about the screen"), order)
+    }
+
+    @Test
+    fun `says where the post is before Claude is asked when the rules know`() = runTest {
+        val post = RulesPost(listOf("Jane", "The post"), "The post", place = PLACE)
+        givenScreen(ANY_APP.copy(hasRules = true, post = post))
+
+        assertEquals(listOf("captured", "released", "found at 10", "asked about [Jane, The post]"), orderOfReading())
+    }
+
+    @Test
+    fun `says where the post is once Claude has picked it`() = runTest {
+        givenScreen(ANY_APP)
+        picker.picked = Result.Success(PickedText(listOf(ScreenTextItem("Picked", 10, 90, place = PLACE)), isAlone = false))
+
+        assertEquals(listOf("captured", "released", "asked about the screen", "found at 10"), orderOfReading())
+    }
+
+    @Test
+    fun `says where the text of a page is when Claude could not name any of it`() = runTest {
+        val onScreen = listOf(
+            ScreenTextItem("Menu", 0, 5, inPage = true, place = PLACE.copy(text = ScreenBox(0, 0, 100, 5))),
+            ScreenTextItem(PARAGRAPHS[1], 10, 90, inPage = true, place = PLACE),
+        )
+        givenScreen(ANY_APP.copy(items = onScreen, rest = PageReader { PAGE }))
+        picker.picked = Result.Success(PickedText(emptyList(), isAlone = false))
+
+        assertEquals(listOf("captured", "released", "asked about the screen", "found at 10"), orderOfReading())
+    }
+
+    @Test
+    fun `says nothing about where a post is that goes past under him`() = runTest {
+        val post = RulesPost(listOf("The post"), "The post", certain = listOf("The post"), place = PLACE)
+        val long = ANY_APP.copy(hasRules = true, post = post, long = PostReader { post })
+
+        givenScreen(long.copy(isLongInSight = true))
+        assertEquals(listOf("captured", "released"), orderOfReading())
+
+        givenScreen(long)
+        assertEquals(listOf("captured", "released", "found at 10"), orderOfReading())
     }
 
     @Test
@@ -221,6 +263,12 @@ class PickedPostScreenTextReaderTest {
         screen
     }
 
+    private suspend fun orderOfReading(): List<String> {
+        order.clear()
+        reader.read(onPostFound = { order += "found at ${it.text.top}" }, onScreenCaptured = { order += "released" })
+        return order.toList()
+    }
+
     private suspend fun assertText(text: String) = assertEquals(ScreenReadResult.Text(text), reader.read {})
 
     private suspend fun assertUnavailable(reason: ScreenReadFailure) =
@@ -245,6 +293,8 @@ class PickedPostScreenTextReaderTest {
     private companion object {
         val ANY_APP = ScreenText(listOf(ScreenTextItem("Jane", 0, 10), ScreenTextItem("The post", 10, 90)), height = 100)
         val KNOWN_APP = ANY_APP.copy(hasRules = true, post = RulesPost(pieces = listOf("Jane", "The post"), text = "The post"))
+
+        val PLACE = TextPlace(ScreenBox(0, 10, 100, 90))
 
         val PARAGRAPHS = List(3) { "Paragraph $it" + " and on".repeat(100) }
         val PAGE = WebPage(ScreenNodes("com.android.chrome", 100, 100, listOf(page()) + PARAGRAPHS.mapIndexed(::paragraph)))

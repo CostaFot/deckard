@@ -120,7 +120,11 @@ class DeckardAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         val list = scrolling
-        if (list != null) list.onScrolled(event) else if (event.eventTime > backAt + LATE_MILLIS) events.tryEmit(AccessibilityEvent(event))
+        if (list != null) {
+            list.onScrolled(event)
+        } else if (event.eventTime > backAt + LATE_MILLIS) {
+            events.tryEmit(AccessibilityEvent(event))
+        }
     }
 
     /** What the app in front says it has scrolled or changed. It is only asked to while somebody listens. */

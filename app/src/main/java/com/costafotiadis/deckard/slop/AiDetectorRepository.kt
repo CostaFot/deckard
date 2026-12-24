@@ -191,7 +191,7 @@ class AiDetectorRepository @Inject constructor(
         )
     }
 
-    /** One canned verdict. The wording is Pangram's own vocabulary, so the card reads as it would. */
+    /** One canned verdict. The wording is Pangram's own vocabulary, so what he says reads as it would. */
     private data class Mock(
         val predictionShort: String,
         val headline: String,

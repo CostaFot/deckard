@@ -24,8 +24,8 @@ interface ReadScreen {
  */
 internal fun linesOf(text: String, letters: List<ScreenBox?>): List<TextLine> {
     val seen = letters.map { box -> box?.takeIf { it.width > 0 && it.height > 0 } }
-    val paragraph = seen.distinct().singleOrNull()
-    if (paragraph != null && text.length > SHORT_LINE) return linesFilling(paragraph, text)
+    val boxes = seen.filterNotNull()
+    if (boxes.size > SHORT_LINE && boxes.all { it == boxes.first() }) return linesFilling(boxes.first(), text)
 
     val lines = mutableListOf<TextLine>()
     var start = 0

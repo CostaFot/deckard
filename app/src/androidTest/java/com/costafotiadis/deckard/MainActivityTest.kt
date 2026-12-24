@@ -43,8 +43,7 @@ class MainActivityTest {
         val context = composeTestRule.activity
         composeTestRule.apply {
             onNodeWithText(context.getString(R.string.setup_tagline)).assertIsDisplayed()
-            onNodeWithText(context.getString(R.string.setup_section_what_he_needs))
-                .assertIsDisplayed()
+            onNodeWithText(context.getString(R.string.setup_step_screen_reading_title)).assertIsDisplayed()
         }
     }
 }

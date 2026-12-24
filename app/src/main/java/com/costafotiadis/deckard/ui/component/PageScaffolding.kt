@@ -93,8 +93,14 @@ private fun DrawScope.stars() = STARS.forEach { (x, y, r) ->
 
 /** Where each star is, as a share of the page, and how big it is in dp. None is where a page has its name. */
 private val STARS = listOf(
-    Triple(0.52f, 0.055f, 1.6f), Triple(0.65f, 0.085f, 1.1f), Triple(0.77f, 0.045f, 1.9f), Triple(0.93f, 0.095f, 1.3f),
-    Triple(0.68f, 0.155f, 1.2f), Triple(0.96f, 0.18f, 1.5f), Triple(0.025f, 0.255f, 1.2f), Triple(0.97f, 0.29f, 1.8f),
+    Triple(0.52f, 0.055f, 1.6f),
+    Triple(0.65f, 0.085f, 1.1f),
+    Triple(0.77f, 0.045f, 1.9f),
+    Triple(0.93f, 0.095f, 1.3f),
+    Triple(0.68f, 0.155f, 1.2f),
+    Triple(0.96f, 0.18f, 1.5f),
+    Triple(0.025f, 0.255f, 1.2f),
+    Triple(0.97f, 0.29f, 1.8f),
 )
 
 /**

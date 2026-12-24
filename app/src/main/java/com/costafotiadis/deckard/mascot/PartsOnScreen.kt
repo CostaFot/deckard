@@ -3,10 +3,6 @@ package com.costafotiadis.deckard.mascot
 import com.costafotiadis.deckard.accessibility.TextLine
 import com.costafotiadis.deckard.pencil.MarkedPart
 import com.costafotiadis.deckard.pencil.joined
-import com.costafotiadis.deckard.slop.SlopLabel
-
-/** A stretch of a judged text that was written one way. */
-data class TextPart(val label: SlopLabel, val text: String)
 
 /**
  * Where these parts of a judged text are, going by the [lines] on the screen where that text is. Only letters and

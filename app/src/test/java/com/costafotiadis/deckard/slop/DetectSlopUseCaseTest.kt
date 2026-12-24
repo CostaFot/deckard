@@ -2,6 +2,7 @@ package com.costafotiadis.deckard.slop
 
 import com.costafotiadis.common.result.Result
 import com.costafotiadis.deckard.CoroutinesTestRule
+import com.costafotiadis.deckard.mascot.TextPart
 import com.costafotiadis.deckard.net.NoApiKeyException
 import com.costafotiadis.deckard.net.ServiceFailure
 import io.mockk.coEvery
@@ -87,6 +88,30 @@ class DetectSlopUseCaseTest {
         coVerify { aiDetectorRepository.detect(text(words = 20_000)) }
         assertNull((result as SlopCheck.Judged).verdict.cutFrom)
     }
+
+    @Test
+    fun `hands on which part of the text was written how`() = runTest {
+        val windows = listOf(window("I wrote this. ", SlopLabel.HUMAN), window("A machine wrote that.", SlopLabel.AI))
+        coEvery { aiDetectorRepository.detect(any()) } returns Result.Success(aiVerdict.copy(windows = windows))
+
+        val result = useCase(text(words = MIN_WORDS_TO_DETECT))
+
+        assertEquals(
+            listOf(TextPart(SlopLabel.HUMAN, "I wrote this. "), TextPart(SlopLabel.AI, "A machine wrote that.")),
+            (result as SlopCheck.Judged).verdict.parts,
+        )
+    }
+
+    private fun window(text: String, label: SlopLabel) = DomainSlopWindow(
+        text = text,
+        label = label,
+        aiAssistanceScore = 0.0,
+        confidence = "High",
+        startIndex = 0,
+        endIndex = 0,
+        wordCount = 4,
+        tokenLength = 4,
+    )
 
     private fun text(words: Int): String = (1..words).joinToString(" ") { "word" }
 
