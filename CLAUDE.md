@@ -396,8 +396,8 @@ key does not go through `DeckardVoice`: somebody is there to put something right
           link now and then. About 800 words a second from the top of a post and half that from further
           down, and after 12 seconds it gives up (COS-506).
 - **`screenshots/picker/check.py` scores all of this** on 259 saved screens, by running the app's own
-  code on them (`SavedScreensTest`) and asking Claude three times about each: 256 came out right every
-  time on 2026-12-24, half of the answers in under 0.7 s, for under ten cents. **Run it after touching a
+  code on them (`SavedScreensTest`) and asking Claude three times about each: 256 and 258 came out right
+  every time in two runs on 2026-12-24, half of the answers in under 0.7 s, for under ten cents. **Run it after touching a
   prompt, a rule or `ScreenText.kt`.** A prompt tried through Claude Code instead looks fine when it is
   not. Its answers differ a little from one time to the next, so before blaming a change for a screen that
   is wrong once in three times, ask about it on `main` as well. A few more words in the prompt for one kind
