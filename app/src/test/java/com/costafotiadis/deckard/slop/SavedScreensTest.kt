@@ -67,6 +67,11 @@ class SavedScreensTest {
     }
 
     @Test
+    fun `none of the screens is taken for a page that has yet to load`() {
+        assertEquals(emptyList<String>(), screens().filter { it.nodes.isWaitingForPage() }.map { it.name })
+    }
+
+    @Test
     fun `whoever is asked gets at least nine screens in ten right of every kind`() = runBlocking {
         val runs = (System.getenv("ASK_TIMES") ?: System.getenv("ASK_CLAUDE"))?.toIntOrNull() ?: 0
         val screens = screens()
@@ -122,7 +127,7 @@ class SavedScreensTest {
         return json.decodeFromString<Map<String, Label>>(labels.readText()).map { (name, label) ->
             val nodes = json.decodeFromString<ScreenNodes>(File(folder, "screens/$name.json").readText())
             val hasRest = nodes.nodes.any { it.role != null || it.beyond }
-            SavedScreen(name, label, screenText(nodes).copy(rest = PageReader { WebPage(nodes) }.takeIf { hasRest }))
+            SavedScreen(name, label, nodes, screenText(nodes).copy(rest = PageReader { WebPage(nodes) }.takeIf { hasRest }))
         }
     }
 
@@ -135,7 +140,7 @@ class SavedScreensTest {
 
     private fun List<Duration>.at(share: Double) = this[(size * share).toInt().coerceAtMost(lastIndex)]
 
-    private class SavedScreen(val name: String, val label: Label, val text: ScreenText)
+    private class SavedScreen(val name: String, val label: Label, val nodes: ScreenNodes, val text: ScreenText)
 
     /** The [text] that would be judged, and the [place] that would be marked. */
     private class Found(val text: String, val place: TextPlace?) {

@@ -17,4 +17,5 @@ internal fun node(
     readable: Boolean = true,
     scrolls: Boolean = false,
     withLanguage: String? = null,
-) = NodeText(type, text, description, left, top, right, bottom, depth, readable, scrolls, withLanguage)
+    takesKeys: Boolean = false,
+) = NodeText(type, text, description, left, top, right, bottom, depth, readable, scrolls, withLanguage, takesKeys = takesKeys)
