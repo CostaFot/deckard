@@ -7,10 +7,15 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import com.costafotiadis.deckard.keys.AiProvider
 import com.costafotiadis.deckard.keys.KeyState
+import com.costafotiadis.deckard.keys.SavedAi
 import com.costafotiadis.deckard.slop.CheckLimit
 import com.costafotiadis.deckard.slop.FindMode
+import com.costafotiadis.deckard.slop.Finder
+import com.costafotiadis.deckard.slop.Finders
 import com.costafotiadis.deckard.ui.keys.KeyAttempt
 import com.costafotiadis.deckard.ui.keys.KeysScreen
+import com.costafotiadis.deckard.ui.keys.OtherAiActions
+import com.costafotiadis.deckard.ui.keys.OtherAiProgress
 import com.costafotiadis.deckard.ui.settings.SettingsScreen
 import com.costafotiadis.deckard.ui.setup.SetupScreen
 import kotlinx.serialization.Serializable
@@ -55,11 +60,16 @@ internal fun DeckardApp(
     keyAttempts: Map<AiProvider, KeyAttempt>,
     onSaveKey: (AiProvider, String) -> Unit,
     onRemoveKey: (AiProvider) -> Unit,
+    otherAi: SavedAi?,
+    otherAiProgress: OtherAiProgress,
+    otherAiActions: OtherAiActions,
     onOpenKeys: () -> Unit,
     findMode: FindMode,
     onPickFindMode: (FindMode) -> Unit,
     checkLimit: CheckLimit,
     onPickCheckLimit: (CheckLimit) -> Unit,
+    finders: Finders,
+    onPickFinder: (Finder) -> Unit,
 ) {
     val backStack = rememberNavBackStack(Destination.Setup)
     NavDisplay(
@@ -69,6 +79,7 @@ internal fun DeckardApp(
             entry<Destination.Setup> {
                 SetupScreen(
                     canJudge = canJudge,
+                    finder = finders.inForce,
                     onOpenKeys = {
                         onOpenKeys()
                         backStack.add(Destination.Keys)
@@ -82,6 +93,8 @@ internal fun DeckardApp(
                     onPickFindMode = onPickFindMode,
                     checkLimit = checkLimit,
                     onPickCheckLimit = onPickCheckLimit,
+                    finders = finders,
+                    onPickFinder = onPickFinder,
                     onBack = { backStack.removeLastOrNull() },
                 )
             }
@@ -91,6 +104,9 @@ internal fun DeckardApp(
                     attempts = keyAttempts,
                     onSave = onSaveKey,
                     onRemove = onRemoveKey,
+                    otherAi = otherAi,
+                    otherAiProgress = otherAiProgress,
+                    otherAiActions = otherAiActions,
                     onBack = { backStack.removeLastOrNull() },
                 )
             }

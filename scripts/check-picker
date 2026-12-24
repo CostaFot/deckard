@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Scores how well an AI finds the text on the saved screens, by running the app's own code (SavedScreensTest).
+
+    scripts/check-picker                                    Claude, three times about each screen
+    scripts/check-picker 1                                  the same, once
+    scripts/check-picker --address api.openai.com --model <name> --key-from OPENAI_API_KEY
+    scripts/check-picker --address localhost:11434 --model <name> --at-once 1
+
+Any AI that takes questions the way OpenAI does will do, and the address is what the app takes for one. It is
+tried out on the test screen first, like in the app, and one that fails there is not asked any further.
+--key-from is the name a key has in local.properties, so that no key ends up in a command. A computer that
+answers one question at a time wants --at-once 1. Every kind of screen has to come out right nine times in ten.
+
+This never asks Pangram. Claude costs under ten cents. The screens hold what other people wrote, so they
+are not in git, and whoever is asked gets the start and end of each text on them. How to add one is in
+screenshots/picker/check.py, next to them in the main checkout.
+"""
+import argparse, os, subprocess, sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+TEST = 'com.costafotiadis.deckard.slop.SavedScreensTest'
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('times', nargs='?', type=int, default=3)
+    parser.add_argument('--address')
+    parser.add_argument('--model')
+    parser.add_argument('--key-from', metavar='NAME')
+    parser.add_argument('--at-once', type=int)
+    asked = parser.parse_args()
+    if bool(asked.address) != bool(asked.model):
+        parser.error('another AI takes both --address and --model')
+    if asked.key_from and not asked.address:
+        parser.error('--key-from is the key for --address')
+
+    root = Path(__file__).resolve().parents[1]
+    shared = subprocess.run(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'],
+                            cwd=root, capture_output=True, text=True, check=True).stdout.strip()
+    main_checkout = Path(shared).parent
+    screens = Path(os.environ.get('SAVED_SCREENS', main_checkout / 'screenshots/picker'))
+    if not (screens / 'labels.json').exists():
+        sys.exit(f'There are no saved screens in {screens}.')
+    settings = dict(line.split('=', 1) for line in (main_checkout / 'local.properties').read_text().splitlines() if '=' in line)
+
+    env = dict(os.environ, SAVED_SCREENS=str(screens), ASK_TIMES=str(asked.times))
+    env.setdefault('ANDROID_HOME', settings['sdk.dir'])
+    for name in ('ASK_ADDRESS', 'ASK_MODEL', 'ASK_KEY', 'ASK_AT_ONCE'):
+        env.pop(name, None)
+    if asked.at_once:
+        env['ASK_AT_ONCE'] = str(asked.at_once)
+    if asked.address:
+        env.update(ASK_ADDRESS=asked.address, ASK_MODEL=asked.model)
+        if asked.key_from:
+            env['ASK_KEY'] = settings.get(asked.key_from) or sys.exit(f'There is no {asked.key_from} in local.properties.')
+    else:
+        env['ANTHROPIC_API_KEY'] = settings.get('ANTHROPIC_API_KEY') or sys.exit('There is no ANTHROPIC_API_KEY in local.properties.')
+
+    results = root / f'app/build/test-results/testDebugUnitTest/TEST-{TEST}.xml'
+    results.unlink(missing_ok=True)
+    run = subprocess.run(['./gradlew', ':app:testDebugUnitTest', '--tests', TEST, '--rerun', '-q'],
+                         cwd=root, env=env, capture_output=True, text=True)
+    if not results.exists():
+        sys.exit(run.stdout + run.stderr)
+    suite = ET.parse(results).getroot()
+    print((suite.findtext('system-out') or '').strip())
+    for case in suite.iter('testcase'):
+        failure = case.find('failure')
+        print('FAILED' if failure is not None else 'passed', '|', case.get('name'))
+        if failure is not None:
+            print('   ', failure.get('message'))
+    sys.exit(run.returncode)
+
+
+main()

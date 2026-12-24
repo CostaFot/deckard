@@ -9,7 +9,7 @@ import retrofit2.Response
 import java.io.IOException
 
 /**
- * The 401s are what the two really answer to a made-up key. The rest is put together from their
+ * The 401s, and Google's 400, are what they really answer to a made-up key. The rest is put together from their
  * documentation, since an account cannot be emptied for a test.
  */
 class ServiceFailureTest {
@@ -71,6 +71,23 @@ class ServiceFailureTest {
             )
             assertEquals(ServiceFailure.TurnedDown("Limit reached."), capped)
         }
+    }
+
+    @Test
+    fun `knows what the others say as well`() {
+        assertEquals(
+            ServiceFailure.TurnedDown("Please pass a valid API key"),
+            failure(400, """[{"error":{"code":400,"message":"Please pass a valid API key","status":"INVALID_ARGUMENT"}}]"""),
+        )
+        assertEquals(
+            ServiceFailure.OutOfCredit,
+            failure(429, """{"error":{"message":"No credit","type":"insufficient_quota","param":null,"code":"credit_balance_exhausted"}}"""),
+        )
+        assertEquals(
+            ServiceFailure.NoModel,
+            failure(404, """{"error":{"message":"No such model","type":"invalid_request_error","param":null,"code":"model_not_found"}}"""),
+        )
+        assertEquals(ServiceFailure.KeyRefused, failure(401, """{"error":{"message":"Missing Authentication header","code":401}}"""))
     }
 
     @Test

@@ -17,7 +17,7 @@ Two API keys of your own, pasted into the app. He works on your accounts and the
   without it.
 - A [Claude key](https://platform.claude.com/keys/api-keys). Claude Haiku finds the text among
   everything else on the screen. Reddit, LinkedIn and Gmail work without it. It has to be an API key,
-  a Claude subscription does not count.
+  a Claude subscription does not count. If you'd rather not use Claude, see [another AI](#another-ai).
 
 A key is checked before it is saved. They are kept encrypted on the phone and out of its backups, and
 each goes only to the service it is for.
@@ -61,19 +61,43 @@ line next to what they wrote together.
 <!-- shot: a real read of a page whose first paragraph is hand-written and the other two generated, in Chrome, emulator on API 37, judged by pangram-4 -->
 <img src="assets/screenshots/verdict-mixed.png" width="340" alt="Someone started this. Something else finished it.">
 
+## Another AI
+
+Claude is the default, not a requirement. Anything that takes questions the way OpenAI does can find the
+post instead: OpenAI, Google, OpenRouter, Mistral, Groq, DeepSeek, or a model on your own computer with
+Ollama or LM Studio. Pangram still does the judging.
+
+Go to **Your keys**, then **Another AI**, and give him an address, a model and a key if it wants one. He
+has it find a post on a made-up screen first, and only saves it if it gets that right.
+
+This is new. It has been tried with a stand-in and with Claude behind the same kind of address, and not
+yet with any of the names above.
+
+An address without `https://` only works on the network the phone is on. Ollama listens to nobody but its
+own computer until you start it with `OLLAMA_HOST=0.0.0.0`, and LM Studio has a switch for it, "Serve on
+Local Network".
+
+To see how good a model is at it, there is a script that runs it over a folder of saved screens. The
+screens are other people's posts, so you have to bring your own:
+
+```bash
+scripts/check-picker --address localhost:11434 --model <name> --at-once 1
+```
+
 ## What leaves the phone
 
 Nothing, until you ask. Then:
 
-- The text on the screen goes to Claude, which says which of it is the post. Of an email it gets the
-  part past the edges of the screen as well. A long piece is cut down to how it starts and ends.
+- The text on the screen goes to Claude, or to the AI you picked in its place, which says which of it is
+  the post. Of an email it gets the part past the edges of the screen as well. A long piece is cut down to how it starts and ends.
 - The whole post goes to Pangram. Pangram makes a page of every check, and anyone with the link can open
   it. Tap him and then **Full analysis**, and it takes you there.
 
 What you are typing is never read, and neither are passwords. He talks to nobody else.
 
 He has rules of his own for Reddit, LinkedIn and Gmail. Pick **Rules only** in the settings and nothing
-from those three goes to Claude, and he answers a second sooner. Any other app needs Claude either way.
+from those three goes to Claude, and he answers a second sooner. Any other app needs Claude, or the AI in
+its place, either way.
 
 ## Notes and limits
 

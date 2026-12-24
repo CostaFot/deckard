@@ -2,7 +2,7 @@
     <!-- Read from the manifest and accessibility_service_config.xml, not from Kotlin. -->
     <string name="share_to_deckard_label">Judge with Deckard</string>
     <string name="accessibility_service_label">Deckard screen context</string>
-    <string name="accessibility_service_description">When you double tap Deckard\'s hat, copies the text in front of you, the part past the edges of the screen as well, so he can find the post you\'re looking at. A long post on Reddit he has to scroll through, and he puts it back where it was. The start of each piece of text goes to Claude, and the post goes to Pangram. Nothing is read until you ask.</string>
+    <string name="accessibility_service_description">When you double tap Deckard\'s hat, copies the text in front of you, the part past the edges of the screen as well, so he can find the post you\'re looking at. A long post on Reddit he has to scroll through, and he puts it back where it was. The start and end of each piece of text go to Claude, or to the AI you picked instead, and the post goes to Pangram. Nothing is read until you ask.</string>
 
     <!--
       Deckard's voice. Named by DeckardVoice, which is the only file that decides which of these he
@@ -21,12 +21,14 @@
     <string name="voice_no_accessibility_service">You haven\'t let me read the screen yet. Until you do, I\'m decoration.</string>
     <string name="voice_no_text_found">Not a word on this screen. Nothing to weigh.</string>
     <string name="voice_no_post_found">Plenty of words here. None of them a post.</string>
-    <string name="voice_no_claude_key">I need a Claude key to tell the post from the furniture. Give me one in the app.</string>
+    <string name="voice_no_finder">I need a Claude key or another AI to tell the post from the furniture. Give me one in the app.</string>
+    <string name="voice_finder_key_lost">I can\'t get at the key for %1$s any more. Give it to me again in the app.</string>
     <string name="voice_picker_unreachable">I asked which of this was the post. Nobody answered.</string>
     <string name="voice_no_pangram_key">I need a Pangram key before I can judge a thing. Give me one in the app.</string>
     <string name="voice_key_refused">%1$s won\'t take the key you gave me. Bring me another.</string>
     <string name="voice_out_of_credit">Your %1$s account is empty. They don\'t work for free.</string>
     <string name="voice_no_model">%1$s won\'t let me use the model I was made for. Look for a newer me.</string>
+    <string name="voice_no_such_model">%1$s has no %2$s for me any more. Give me another model in the app.</string>
     <string name="voice_turned_down">%1$s turned me away and wouldn\'t say why.</string>
     <string name="voice_turned_down_with_words">%1$s turned me away. It said: “%2$s”</string>
 
@@ -62,11 +64,12 @@
     <string name="setup_wordmark">Deckard</string>
     <string name="setup_tagline">AI-slop detector</string>
     <string name="setup_step_screen_reading_title">Screen reading</string>
-    <string name="setup_step_screen_reading_detail">When you ask, I copy the text in front of you. Claude finds the post in it and Pangram judges it. In between I read nothing.</string>
+    <string name="setup_step_screen_reading_detail">When you ask, I copy the text in front of you. %1$s finds the post in it and Pangram judges it. In between I read nothing.</string>
     <string name="setup_step_overlay_title">Drawing over apps</string>
     <string name="setup_step_overlay_detail">Lets me answer over whatever you\'re reading.</string>
     <string name="setup_keys_title">Your keys</string>
-    <string name="setup_keys_detail">Pangram judges and Claude finds the text, both on accounts of yours. Without Pangram there is no verdict.</string>
+    <string name="setup_keys_detail">Pangram judges and %1$s finds the text, both on accounts of yours. Without Pangram there is no verdict.</string>
+    <string name="setup_keys_detail_other">Pangram judges, on an account of yours, and %1$s finds the text. Without Pangram there is no verdict.</string>
     <string name="setup_settings_title">What you can change</string>
     <string name="setup_allow">Allow</string>
     <string name="setup_add_key">Add</string>
@@ -79,11 +82,15 @@
     <string name="settings_title">What you can change</string>
     <string name="settings_back">Back to setup</string>
     <string name="settings_find_title">How I find the text</string>
-    <string name="settings_find_detail">I know my way around Reddit, LinkedIn and Gmail. In any other app I need Claude, whatever you pick here.</string>
+    <string name="settings_find_detail">I know my way around Reddit, LinkedIn and Gmail. In any other app I need %1$s, whatever you pick here.</string>
     <string name="settings_find_rules">Rules only</string>
-    <string name="settings_find_rules_detail">Instant. Nothing goes to Claude.</string>
-    <string name="settings_find_rules_and_claude">Rules, then Claude</string>
-    <string name="settings_find_rules_and_claude_detail">Claude takes out what the rules left in. That adds about a second.</string>
+    <string name="settings_find_rules_detail">Instant. Nothing goes to %1$s.</string>
+    <string name="settings_find_rules_and_finder">Rules, then %1$s</string>
+    <string name="settings_find_rules_and_finder_detail">%1$s takes out what the rules left in. That adds about a second.</string>
+    <string name="settings_find_rules_and_finder_detail_other">%1$s takes out what the rules left in. That adds however long it takes to answer.</string>
+    <string name="settings_finder_title">Who I ask</string>
+    <string name="settings_finder_detail">Whoever you pick finds the post, and gets the start and end of every text on your screen for it. Pangram judges either way.</string>
+    <string name="settings_finder_claude_detail">Haiku, the one I was made with.</string>
     <string name="settings_limit_title">The most I check at once</string>
     <string name="settings_limit_detail">Pangram charges by the word. Of anything longer I judge only the start, and I say so.</string>
     <string name="settings_limit_words">%1$,d words</string>
@@ -98,7 +105,7 @@
     <string name="keys_title">Your keys</string>
     <string name="keys_detail">I have no accounts of my own. I work on yours, and they charge you directly. A key is stored on this phone, encrypted, and goes to nobody but the service it is for.</string>
     <string name="keys_pangram_detail">Judges the text, so I can\'t do without it. About 5¢ for every 100 words.</string>
-    <string name="keys_claude_detail">Finds the post among everything else on your screen. Without it I only work in Reddit, LinkedIn and Gmail. A cent lasts for dozens of screens. It has to be an API key: a Claude subscription won\'t work.</string>
+    <string name="keys_claude_detail">Finds the post among everything else on your screen. Without it, or another AI in its place, I only work in Reddit, LinkedIn and Gmail. A cent lasts for dozens of screens. It has to be an API key: a Claude subscription won\'t work.</string>
     <string name="keys_get">Get a key</string>
     <string name="keys_saved">Saved. It ends in %1$s.</string>
     <string name="keys_built_in">Built in, from local.properties.</string>
@@ -118,6 +125,39 @@
     <string name="keys_turned_down_with_words">It\'s saved, but %1$s turned it down: “%2$s”</string>
     <string name="keys_no_answer">%1$s didn\'t answer, so the key wasn\'t saved. Check your connection and try again.</string>
     <string name="keys_not_stored">This phone would not store the key. Try again.</string>
+
+    <!-- Another AI in place of Claude, at whatever address somebody gives. -->
+    <string name="keys_other_title">Another AI</string>
+    <string name="keys_other_detail">Finds the post in place of Claude. It can be OpenAI, Google, a model on your own computer, or any other that takes questions the way OpenAI does. It gets the start and end of every text on your screen.</string>
+    <string name="keys_other_new">This is new, and I haven\'t worked with any of them yet. I test yours before I save it.</string>
+    <string name="keys_other_set_up">Set one up</string>
+    <string name="keys_other_change">Change</string>
+    <string name="keys_other_saved">Saved: %1$s at %2$s.</string>
+    <string name="keys_other_address">Address</string>
+    <string name="keys_other_address_missing">Tap a name above, or type one like https://api.example.com/v1. For your own computer it is like http://192.168.1.20:11434/v1.</string>
+    <string name="keys_other_address_open">Not encrypted, so it only works on the network your phone is on. Use it on one you trust.</string>
+    <string name="keys_other_key">Key, if it wants one</string>
+    <string name="keys_other_saved_key">Paste another key to use instead</string>
+    <string name="keys_other_model">Model</string>
+    <string name="keys_other_models">Show its models</string>
+    <string name="keys_other_looking">Looking</string>
+    <string name="keys_other_more_models">There are %1$,d more. Type part of a name.</string>
+    <string name="keys_other_no_such_models">None of its models is called that.</string>
+    <string name="keys_other_try">Try it and save</string>
+    <string name="keys_other_trying">Trying it out</string>
+    <string name="keys_other_works">It found the post on a test screen in %1$.1f seconds, so it\'s saved. From now on I ask it.</string>
+    <string name="keys_other_works_not_claude">It found the post on a test screen in %1$.1f seconds, so it\'s saved. From now on I ask it, and not Claude. You can change that under “What you can change”.</string>
+    <string name="keys_other_not_up_to_it">It answered, but it didn\'t find the post on a test screen, so it wasn\'t saved. Try another model.</string>
+    <string name="keys_other_no_ai_there">There is no AI at that address, or none I can talk to. Most addresses end in /v1.</string>
+    <string name="keys_other_unprotected">That address isn\'t encrypted, and it isn\'t on the network your phone is on. I need one that starts with https://.</string>
+    <string name="keys_other_wants_key">%1$s wants a key.</string>
+    <string name="keys_other_refused">%1$s does not accept this key.</string>
+    <string name="keys_other_out_of_credit">The key is good, but there is nothing left on the account at %1$s. Top it up and try again.</string>
+    <string name="keys_other_no_model">%1$s has no model called %2$s.</string>
+    <string name="keys_other_turned_down">%1$s turned it down without saying why.</string>
+    <string name="keys_other_turned_down_with_words">%1$s turned it down: “%2$s”</string>
+    <string name="keys_other_no_answer">%1$s didn\'t answer. Check your connection and try again in a minute.</string>
+    <string name="keys_other_no_answer_at_home">%1$s didn\'t answer. Is it on the same network as this phone, and does the program there let other devices in?</string>
 
     <!-- What the clipboard calls the link to the detector's own page about a text. -->
     <string name="said_clip_label">Pangram result</string>

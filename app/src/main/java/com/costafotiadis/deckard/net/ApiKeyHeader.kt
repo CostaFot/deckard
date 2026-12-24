@@ -6,3 +6,6 @@ package com.costafotiadis.deckard.net
  * would be in logcat.
  */
 internal const val API_KEY_HEADER = "x-api-key"
+
+/** The header it travels in to everybody else ([ChatService]), hidden in the log for the same reason. */
+internal const val BEARER_HEADER = "Authorization"

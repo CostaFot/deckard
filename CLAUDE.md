@@ -8,7 +8,8 @@
 **deckard** — an Android **AI-slop detector**. An old wizard called Deckard lives in a system
 overlay over every app; calling him finds the post on the current screen, has Pangram judge whether it is
 AI-generated "slop", and has him mark it up with a red pencil. The text comes from the app in front through
-the accessibility service, Claude Haiku says which of it is the post, and the post goes to Pangram.
+the accessibility service, Claude Haiku (or another AI somebody set up) says which of it is the post, and the
+post goes to Pangram.
 
 The UI is Jetpack Compose, but it's rendered into `WindowManager` overlay windows from a plain
 `Service` (and driven by an `AccessibilityService`), **not** a normal Activity — the only Activity
@@ -82,8 +83,9 @@ Deckard. A **double tap** on his hat at the left edge calls him, and he judges t
 the screen.
 
 **The keys are the user's own**, pasted in on the Keys screen (see *Keys* below). Pangram's is needed to
-start him at all. Claude's is needed in every app he has no rules for, and without it he says so. So that
-nobody has to paste while trying things out, a **debug** build brings along `AI_DETECTOR_API_KEY`
+start him at all. Claude's, or another AI in its place, is needed in every app he has no rules for, and
+without either he says so. So that nobody has to paste while trying things out, a **debug** build brings
+along `AI_DETECTOR_API_KEY`
 (Pangram) and `ANTHROPIC_API_KEY` (Claude) from the environment or `local.properties`, and a key that is
 pasted in goes before those. A **release build has no keys in it**, whatever is in `local.properties`:
 whoever holds an APK can read what is built into it.
@@ -231,11 +233,11 @@ meant to grow a section at a time.
   is now dead (COS-246).
 - The `entry<T> { }` builder inside `entryProvider { }` is a **member** of `EntryProviderScope`, not
   a top-level function — importing `androidx.navigation3.runtime.entry` does not resolve.
-- The two choices are hoisted to `MainActivity`, which injects `FindModeStore` and `CheckLimitStore`
+- The choices are hoisted to `MainActivity`, which injects `FindModeStore`, `CheckLimitStore` and `FinderStore`
   and passes them down, because each store is a process-wide singleton that
   is read outside the Activity too: the settings screen is one of two things looking at the same
-  value, not the place it lives. The keys go through `KeysViewModel`, because checking one takes a moment
-  that a turn of the phone should not cut short.
+  value, not the place it lives. The keys go through `KeysViewModel` and another AI through `OtherAiViewModel`,
+  because checking one takes a moment that a turn of the phone should not cut short.
 - What the screens are written with is in `ui/component/PageScaffolding.kt`: the page is a sky (`DeckardPage`)
   with cards on it (`PageCard`), and he looks over the top of one of them (`withHimBehind`). His eyes follow
   whatever is touched (`mascot/Onlooker.kt`), and he says what is still missing before he can start.
@@ -275,11 +277,12 @@ spikes (COS-495). The others are kept on the branch `claude/project-thread-6cjlf
 
 ### Copy — `app/res/values/strings.xml` + `:textresource`
 
-Every word the product says is a string resource. Nothing is a Kotlin literal, with three
+Every word the product says is a string resource. Nothing is a Kotlin literal, with four
 deliberate exceptions: **the word Pangram has for how sure it is** (`confidence`) is server-authored and
 rendered verbatim; the wire tokens in `SlopVerdictMapper`
-(`"AI"`/`"Mixed"`/`"Human"`) are protocol, not copy; and the names `Pangram` and `Claude`
-(`AiProvider.label`) are not language. What a
+(`"AI"`/`"Mixed"`/`"Human"`) are protocol, not copy; the names `Pangram` and `Claude`
+(`AiProvider.label`) and those of the other services (`KnownAi.label`) are not language; and nobody ever sees
+the made-up screen an AI is tried out on (`slop/SampleScreen`). What a
 provider says about a request it turned down is passed on in its own words too, in quotation marks.
 
 The resources group by where they're said: `voice_*` (his lines), `mark_*` (what he writes on a page),
@@ -362,7 +365,8 @@ key does not go through `DeckardVoice`: somebody is there to put something right
        emails has nothing to judge.
     3. `slop/FindMode`, picked in Settings, says what happens next in those apps. **Rules only** judges
        what the rules found and **never sends anything from them to Claude**, not even a screen the
-       rules can make nothing of. **Rules, then Claude** (the default) has Claude take out what the
+       rules can make nothing of. **Rules, then Claude** (`RulesAndFinder`, the default, named after whoever is
+       asked) has Claude take out what the
        rules left in, and hands Claude the whole screen when they found nothing.
        Claude is asked which pieces are **not** the text (`findExtras`), and never gets to take out one the
        rules are sure of (`RulesPost.certain`), because Haiku drops the end of a long post now and then. On
@@ -414,7 +418,9 @@ key does not go through `DeckardVoice`: somebody is there to put something right
           has a say in what comes before the first paragraph, since it took the last line of a story for a
           link now and then. About 800 words a second from the top of a post and half that from further
           down, and after 12 seconds it gives up (COS-506).
-- **`screenshots/picker/check.py` scores all of this** on 279 saved screens, by running the app's own
+- **Whoever is asked is called the finder** (`slop/Finder`), and everything here that says Claude goes for
+  another AI as well (see *Another AI* below). `ChosenPostPicker` passes a question on to whichever is in force.
+- **`scripts/check-picker` scores all of this** on 279 saved screens, by running the app's own
   code on them (`SavedScreensTest`) and asking Claude three times about each: 278 came out right
   every time on 2026-12-24, half of the answers in under 0.7 s, for under ten cents. On the ones
   that are cut short it checks where the marks go as well (`seen`). **Run it after touching a
@@ -467,9 +473,41 @@ key does not go through `DeckardVoice`: somebody is there to put something right
   `ScreenReadFailure.PickerFailed` and `NoVerdict.DetectorFailed` carry it to `DeckardVoice`.
 - Without a Pangram key nothing is read and nothing is sent: `DeckardOverlayService` asks
   `DetectSlopUseCase.isReady` first, since the last key can go while he is running.
-- **To try it without real keys**, put a small server on the machine, point the two addresses in
+- **To try Pangram and Claude without real keys**, put a small server on the machine, point the two addresses in
   `NetworkModule` at `http://10.0.2.2:<port>/` in a copy of the repo with cleartext allowed, and have the
   answer depend on the key. Never type a real key into anything to test it.
+
+### Another AI — `keys/OtherAi*.kt` + `slop/OtherPostPicker.kt`
+
+Any AI that takes questions the way OpenAI does (`POST …/chat/completions`) can find the post in place of
+Claude (COS-499). Claude stays the default, and with nothing else set up no screen says otherwise.
+
+- **There is one format and no code for any one service.** `KnownAi` is a list of addresses to save somebody the
+  typing, and nothing goes by it. `AiAddress.from` makes up for what is left out of an address or copied along.
+- **What differs is what each of them refuses**, and that is found out by asking: `OtherAiChecker` goes through
+  `Manner.ALL` (the JSON schema, any JSON or neither; no thinking, little of it or no word about it) until one
+  gets an answer, and that manner is saved with the AI. By what their docs said on 2026-12-24, OpenAI and Google turn
+  down an effort a model does not have, DeepSeek knows no schema, and Groq takes one with some models only. That is also why
+  the shape is described in the prompt as well, and why no limit on the length or temperature is sent.
+- **An AI is only kept once it has found the post on `SampleScreen`**, asked by the same code as on a real
+  screen. That is a low bar, which the stand-in clears by counting words. `scripts/check-picker` is the real one.
+- **When it does not answer, nobody else is asked**, and he says so. Whoever set up an AI at home may have done it
+  to keep their screen from going anywhere else.
+- `OtherAiStore` keeps it all in one file, with the key locked the way `ApiKeyStore` does it, so that **a key can't
+  end up with another address**. The form reuses the saved key only for the same scheme, host and port
+  (`isSameServiceAs`), and a key of Claude's is refused anywhere but at Claude.
+- **Addresses without encryption work at home and nowhere else.** The network security config can't name a range,
+  so it allows them all, and `HomeOnlyInTheClear` goes by the address that is really connected to. It is a
+  network interceptor, so nothing has been sent by then. The client for this follows no redirects, and the one for
+  Pangram and Claude does no plain HTTP at all.
+- **With `targetSdk` 37, reaching a computer at home takes a permission** (`ACCESS_LOCAL_NETWORK`), which he would
+  have to ask for. Up to 36 it comes with `INTERNET`, and Android says not to declare it yet.
+- **`scripts/stand-in-ai` is an AI service that is none**, for trying all of it on an emulator at
+  `http://10.0.2.2:11499/v1`. Its models are awkward in the ways the real ones are.
+- `scripts/check-picker --address … --model … --key-from <name in local.properties>` scores any of them on the saved
+  screens. Claude itself, asked this way at `api.anthropic.com` once about each, got 276 of 279 right and took twice as long, since
+  that address does not let it be told not to think. **No other company's AI has been tried yet**, which is what
+  `keys_other_new` and the README tell people. Change both when one has.
 
 ### Slop detection — `slop/AiDetectorRepository.kt`
 
@@ -545,7 +583,7 @@ bodies.
 
 The pivot + rename are done and the build is green (`:app:compileDebugKotlin`,
 `:app:testDebugUnitTest`, `:app:lintDebug`). End to end today: a double tap on his hat → **the screen's
-text** → **rules or Claude find the post** → he climbs up behind it → **Pangram detection** → he **marks the
+text** → **rules, Claude or another AI find the post** → he climbs up behind it → **Pangram detection** → he **marks the
 post** with his pencil, and says the rest when he is tapped.
 
 Done: the API→domain→UI wiring (`AiDetectorRepository` + `DetectSlopUseCase`, base URL/auth in

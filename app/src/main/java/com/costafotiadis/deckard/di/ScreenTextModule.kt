@@ -1,6 +1,6 @@
 package com.costafotiadis.deckard.di
 
-import com.costafotiadis.deckard.slop.ClaudePostPicker
+import com.costafotiadis.deckard.slop.ChosenPostPicker
 import com.costafotiadis.deckard.slop.PickedPostScreenTextReader
 import com.costafotiadis.deckard.slop.PostPicker
 import com.costafotiadis.deckard.slop.ScreenTextReader
@@ -14,7 +14,7 @@ import dagger.hilt.components.SingletonComponent
 interface ScreenTextModule {
 
     @Binds
-    fun bindsPostPicker(impl: ClaudePostPicker): PostPicker
+    fun bindsPostPicker(impl: ChosenPostPicker): PostPicker
 
     @Binds
     @PickedPostScreenText

@@ -12,8 +12,11 @@ import com.costafotiadis.deckard.keys.KeyState
 import com.costafotiadis.deckard.slop.AiDetectorRepository
 import com.costafotiadis.deckard.slop.CheckLimitStore
 import com.costafotiadis.deckard.slop.FindModeStore
+import com.costafotiadis.deckard.slop.FinderStore
 import com.costafotiadis.deckard.ui.DeckardApp
 import com.costafotiadis.deckard.ui.keys.KeysViewModel
+import com.costafotiadis.deckard.ui.keys.OtherAiActions
+import com.costafotiadis.deckard.ui.keys.OtherAiViewModel
 import com.costafotiadis.design.theme.AppTheme
 import com.costafotiadis.logging.logDebug
 import dagger.hilt.android.AndroidEntryPoint
@@ -32,17 +35,31 @@ class MainActivity : AppCompatActivity() {
     @Inject
     lateinit var checkLimits: CheckLimitStore
 
+    @Inject
+    lateinit var finderStore: FinderStore
+
     private val keysViewModel: KeysViewModel by viewModels()
+
+    private val otherAiViewModel: OtherAiViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
+        val otherAiActions = OtherAiActions(
+            onFindModels = otherAiViewModel::findModels,
+            onTry = otherAiViewModel::tryOut,
+            onRemove = otherAiViewModel::remove,
+            onStartOver = otherAiViewModel::forgetProgress,
+        )
         setContent {
             val findMode by findModes.selected.collectAsStateWithLifecycle()
             val checkLimit by checkLimits.selected.collectAsStateWithLifecycle()
             val keys by keysViewModel.keys.collectAsStateWithLifecycle()
             val keyAttempts by keysViewModel.attempts.collectAsStateWithLifecycle()
+            val otherAi by otherAiViewModel.saved.collectAsStateWithLifecycle()
+            val otherAiProgress by otherAiViewModel.progress.collectAsStateWithLifecycle()
+            val finders by finderStore.changes.collectAsStateWithLifecycle(initialValue = finderStore.now)
             AppTheme {
                 DeckardApp(
                     canJudge = AiDetectorRepository.isMocked || keys[AiProvider.Pangram] != KeyState.Missing,
@@ -50,11 +67,19 @@ class MainActivity : AppCompatActivity() {
                     keyAttempts = keyAttempts,
                     onSaveKey = keysViewModel::save,
                     onRemoveKey = keysViewModel::remove,
-                    onOpenKeys = keysViewModel::forgetAttempts,
+                    otherAi = otherAi,
+                    otherAiProgress = otherAiProgress,
+                    otherAiActions = otherAiActions,
+                    onOpenKeys = {
+                        keysViewModel.forgetAttempts()
+                        otherAiViewModel.forgetProgress()
+                    },
                     findMode = findMode,
                     onPickFindMode = findModes::select,
                     checkLimit = checkLimit,
                     onPickCheckLimit = checkLimits::select,
+                    finders = finders,
+                    onPickFinder = finderStore::select,
                 )
             }
         }

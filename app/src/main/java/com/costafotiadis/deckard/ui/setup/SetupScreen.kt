@@ -45,6 +45,7 @@ import com.costafotiadis.deckard.mascot.DeckardVoice
 import com.costafotiadis.deckard.mascot.HatColor
 import com.costafotiadis.deckard.mascot.Mood
 import com.costafotiadis.deckard.mascot.SpeechBubble
+import com.costafotiadis.deckard.slop.Finder
 import com.costafotiadis.deckard.slop.SlopLabel
 import com.costafotiadis.deckard.ui.component.DeckardPage
 import com.costafotiadis.deckard.ui.component.Detail
@@ -67,6 +68,7 @@ import com.costafotiadis.textresource.asString
 @Composable
 internal fun SetupScreen(
     canJudge: Boolean,
+    finder: Finder,
     onOpenKeys: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
@@ -87,6 +89,7 @@ internal fun SetupScreen(
 
     SetupPage(
         needs = Needs(isAccessibilityEnabled, canDrawOverlays, canJudge),
+        finder = finder,
         isRunning = isDeckardRunning,
         onAllowReading = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
         onAllowDrawing = {
@@ -112,6 +115,7 @@ internal data class Needs(val canRead: Boolean, val canDraw: Boolean, val canJud
 @Composable
 internal fun SetupPage(
     needs: Needs,
+    finder: Finder,
     isRunning: Boolean,
     onAllowReading: () -> Unit,
     onAllowDrawing: () -> Unit,
@@ -145,7 +149,7 @@ internal fun SetupPage(
     PageCard(Modifier.withHimBehind(moodWith(needs, isRunning), gaze, isOnTheRight = false)) {
         Step(
             title = stringResource(R.string.setup_step_screen_reading_title),
-            detail = stringResource(R.string.setup_step_screen_reading_detail),
+            detail = stringResource(R.string.setup_step_screen_reading_detail, finder.label),
         ) { DoneOrButton(needs.canRead, stringResource(R.string.setup_allow), onAllowReading) }
         RowLine()
         Step(
@@ -155,7 +159,13 @@ internal fun SetupPage(
         RowLine()
         Step(
             title = stringResource(R.string.setup_keys_title),
-            detail = stringResource(R.string.setup_keys_detail),
+            detail = stringResource(
+                when (finder) {
+                    Finder.Claude -> R.string.setup_keys_detail
+                    is Finder.Other -> R.string.setup_keys_detail_other
+                },
+                finder.label,
+            ),
             modifier = Modifier.clickable(onClick = onOpenKeys),
         ) {
             DoneOrButton(needs.canJudge, stringResource(R.string.setup_add_key), onOpenKeys)

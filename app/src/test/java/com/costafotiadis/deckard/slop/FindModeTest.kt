@@ -1,5 +1,7 @@
 package com.costafotiadis.deckard.slop
 
+import com.costafotiadis.deckard.R
+import com.costafotiadis.textresource.TextResource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
@@ -16,5 +18,14 @@ class FindModeTest {
     @Test
     fun `an unknown or missing key falls back to the default`() {
         listOf(null, "", "magic").forEach { assertSame(FindMode.Default, FindMode.fromKey(it)) }
+    }
+
+    @Test
+    fun `is called after whoever is asked`() {
+        val other = Finder.Other("OpenAI", "gpt")
+
+        assertEquals(TextResource.simple(R.string.settings_find_rules_and_finder, "Claude"), FindMode.RulesAndFinder.label(Finder.Claude))
+        assertEquals(TextResource.simple(R.string.settings_find_rules_and_finder, "OpenAI"), FindMode.RulesAndFinder.label(other))
+        assertEquals(TextResource.simple(R.string.settings_find_rules_detail, "OpenAI"), FindMode.Rules.detail(other))
     }
 }

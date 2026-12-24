@@ -7,20 +7,20 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 
 /**
- * What Claude makes of a whole screen: what kind of [screen] it is, the numbers of the pieces of a
+ * What a model makes of a whole screen: what kind of [screen] it is, the numbers of the pieces of a
  * [notice] on it, those of the [pieces] of text somebody wrote to be read, and which of those have
  * labels in the same piece ([labelled]).
  */
 @Serializable
-data class ApiClaudeScreen(
-    val screen: ApiClaudeScreenKind,
+data class ApiScreenAnswer(
+    val screen: ApiScreenKind,
     val notice: List<Int>,
     val pieces: List<Int>,
-    val labelled: List<ApiClaudeLabelled>,
+    val labelled: List<ApiLabelled>,
 ) {
 
     companion object {
-        /** The schema that holds Claude to this shape. */
+        /** The schema that holds a model to this shape. */
         val SCHEMA: JsonObject = Json.parseToJsonElement(
             """
             {
@@ -53,7 +53,7 @@ data class ApiClaudeScreen(
 
 /** What a screen shows, which settles whether two pieces of text on it can belong together. */
 @Serializable
-enum class ApiClaudeScreenKind {
+enum class ApiScreenKind {
     @SerialName("one text")
     OneText,
 
@@ -75,4 +75,4 @@ enum class ApiClaudeScreenKind {
 
 /** A [piece] with labels around the text in it, and the [first] and [last] few words of that text. */
 @Serializable
-data class ApiClaudeLabelled(val piece: Int, val first: String, val last: String)
+data class ApiLabelled(val piece: Int, val first: String, val last: String)

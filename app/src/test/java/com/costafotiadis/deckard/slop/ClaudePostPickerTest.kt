@@ -37,7 +37,7 @@ class ClaudePostPickerTest {
         every { has(AiProvider.Claude) } answers { key != null }
         every { keyFor(AiProvider.Claude) } answers { key }
     }
-    private val picker = ClaudePostPicker(service, Json, coroutinesTestRule.testDispatcherProvider, keys)
+    private val picker = ClaudePostPicker(service, PostQuestions(Json, coroutinesTestRule.testDispatcherProvider), keys)
     private val screen = ScreenText(listOf(ScreenTextItem("Like", 0, 10), ScreenTextItem("The post", 10, 90)), height = 100)
 
     @Test

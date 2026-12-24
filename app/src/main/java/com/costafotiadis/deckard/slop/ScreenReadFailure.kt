@@ -11,8 +11,8 @@ sealed interface ScreenReadFailure {
     /** The accessibility service isn't running, so nothing can read the screen at all. */
     data object NoAccessibilityService : ScreenReadFailure
 
-    /** Only Claude could have told the post from the rest of the screen, and it did not. */
-    data class PickerFailed(val why: ServiceFailure) : ScreenReadFailure
+    /** Only the [finder] could have told the post from the rest of the screen, and it did not. */
+    data class PickerFailed(val finder: Finder, val why: ServiceFailure) : ScreenReadFailure
 
     /** The read worked and there was simply no text on the screen. */
     data object NoTextFound : ScreenReadFailure

@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""A stand-in for an AI service, to try "Another AI" in the app without an account, a model or a cost.
+
+    scripts/stand-in-ai [--port 11499] [--key made-up]
+
+It speaks the format the app does (GET /v1/models, POST /v1/chat/completions) and is no AI at all: it takes
+every text of 20 words or more for one somebody wrote. On an emulator the address is http://10.0.2.2:11499/v1.
+With --key it wants that key and no other. Each of its models is awkward in the way some real one is:
+
+    good      takes everything it is asked
+    thinks    can't be told not to think at all, only to do little of it
+    plain     knows no field for the shape of the answer, nor for thinking
+    chatty    ignores the shape, thinks out loud and wraps the answer in words
+    garbled   never answers with JSON
+    wrong     finds the first text and not the one in the middle
+    slow      takes a minute
+    broke     has no credit left
+
+It prints each question without the texts in it.
+"""
+import argparse, json, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+MODELS = ['good', 'thinks', 'plain', 'chatty', 'garbled', 'wrong', 'slow', 'broke']
+FEWEST_WORDS = 20
+
+
+def pieces_in(question):
+    """The number and the word count of every piece that is not a button."""
+    lines = [line.split(' | ', 2) for line in question.splitlines()]
+    return [(int(line[0]), int(line[1].split()[0])) for line in lines if len(line) == 3 and line[1] != 'button']
+
+
+def answer_to(model, messages):
+    pieces = pieces_in(messages[-1]['content'])
+    texts = [number for number, words in pieces if words >= FEWEST_WORDS]
+    if '"extras"' in messages[0]['content']:
+        answer = {'extras': [number for number, _ in pieces if texts and number not in texts]}
+    else:
+        answer = {'screen': 'many texts', 'notice': [], 'pieces': texts[:1] if model == 'wrong' else texts, 'labelled': []}
+    if model == 'garbled':
+        return 'There is a nice post about a bakery on this screen.'
+    if model == 'chatty':
+        return f'<think>Let me see {{hm}}.</think>\nSure!\n```json\n{json.dumps({k: v for k, v in answer.items() if v != []})}\n```'
+    return json.dumps(answer)
+
+
+class StandIn(BaseHTTPRequestHandler):
+    key = None
+
+    def say(self, code, body):
+        sent = json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(sent)))
+        self.end_headers()
+        self.wfile.write(sent)
+
+    def refuse(self, code, message, kind='invalid_request_error', name=None):
+        self.say(code, {'error': {'message': message, 'type': kind, 'param': None, 'code': name}})
+
+    def is_let_in(self):
+        if self.key and self.headers.get('Authorization') != f'Bearer {self.key}':
+            self.refuse(401, 'Incorrect API key provided.', name='invalid_api_key')
+            return False
+        return True
+
+    def do_GET(self):
+        if self.path != '/v1/models':
+            self.refuse(404, 'There is nothing here.')
+        elif self.is_let_in():
+            self.say(200, {'object': 'list', 'data': [{'id': name, 'object': 'model'} for name in MODELS]})
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))) or '{}')
+        if self.path != '/v1/chat/completions':
+            return self.refuse(404, 'There is nothing here.')
+        if not self.is_let_in():
+            return None
+        model, effort, shape = body.get('model'), body.get('reasoning_effort'), body.get('response_format')
+        print(f'  asked {model}: shape {shape and shape["type"]}, effort {effort}, {len(pieces_in(body["messages"][-1]["content"]))} pieces', flush=True)
+        if model not in MODELS:
+            return self.refuse(404, f'The model {model} does not exist.', name='model_not_found')
+        if model == 'broke':
+            return self.refuse(429, 'You have no credit left.', kind='insufficient_quota', name='credit_balance_exhausted')
+        if model == 'thinks' and effort in ('none', 'minimal'):
+            return self.refuse(400, f'Unsupported value: {effort}.', name='unsupported_value')
+        if model == 'plain' and (effort or shape):
+            return self.refuse(400, 'Unsupported parameter.', name='unsupported_parameter')
+        if model == 'slow':
+            time.sleep(60)
+        return self.say(200, {'choices': [{'index': 0, 'message': {'role': 'assistant', 'content': answer_to(model, body['messages'])}}]})
+
+
+parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+parser.add_argument('--port', type=int, default=11499)
+parser.add_argument('--key')
+asked = parser.parse_args()
+StandIn.key = asked.key
+print(f'Listening on http://localhost:{asked.port}/v1', flush=True)
+ThreadingHTTPServer(('127.0.0.1', asked.port), StandIn).serve_forever()

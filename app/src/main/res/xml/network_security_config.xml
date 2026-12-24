@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  A model on somebody's own computer is at an address that starts with http://, and Android has no way to
+  allow that for a home network alone. So it is allowed here, and net/HomeOnlyInTheClear.kt lets it through
+  to such a network and nowhere else. The two that have an address of their own never go without encryption.
+-->
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config
+        cleartextTrafficPermitted="true"
+        tools:ignore="InsecureBaseConfiguration" />
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">pangram.com</domain>
+        <domain includeSubdomains="true">anthropic.com</domain>
+    </domain-config>
+</network-security-config>

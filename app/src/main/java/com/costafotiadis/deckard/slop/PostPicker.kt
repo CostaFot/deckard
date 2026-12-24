@@ -24,7 +24,10 @@ data class PickedText(val pieces: List<ScreenTextItem>, val isAlone: Boolean, va
 /** Tells the text someone is looking at from everything else on their screen. */
 interface PostPicker {
 
-    /** Whether it can be asked at all, which takes a key. */
+    /** Who it asks. */
+    val finder: Finder
+
+    /** Whether it can be asked at all, which mostly takes a key. */
     val isReady: Boolean
 
     /** The text in the middle of [screen], untouched, or null when there is a notice in front of it. */

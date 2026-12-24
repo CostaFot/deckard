@@ -30,7 +30,7 @@ class KeyChecker @Inject constructor(
     private val dispatcherProvider: DispatcherProvider,
 ) {
     suspend fun check(provider: AiProvider, key: ApiKey): KeyCheck {
-        if (provider != AiProvider.Claude && key.value.startsWith(CLAUDE_KEY_START)) {
+        if (provider != AiProvider.Claude && key.isClaudes) {
             return KeyCheck.WrongProvider(AiProvider.Claude)
         }
         return withContext(dispatcherProvider.io) {
@@ -74,10 +74,5 @@ class KeyChecker @Inject constructor(
             ),
         )
         return KeyCheck.Works()
-    }
-
-    private companion object {
-        /** How every key of Claude's starts. */
-        const val CLAUDE_KEY_START = "sk-ant-"
     }
 }

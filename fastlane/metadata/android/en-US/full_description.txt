@@ -4,13 +4,13 @@ A wizard who sits on the edge of your screen and tells you whether a post was wr
 
 A Pangram key. Pangram does the judging, on an account of yours, and charges you about 5¢ for every 100 words.
 
-A Claude key, unless Reddit, LinkedIn and Gmail are enough for you. In every other app Claude finds the post among everything else on the screen. A cent lasts for dozens of screens.
+A Claude key, unless Reddit, LinkedIn and Gmail are enough for you. In every other app Claude finds the post among everything else on the screen. A cent lasts for dozens of screens. Another AI can do it in place of Claude: OpenAI, Google, a model on your own computer, or any other that takes questions the way OpenAI does. That is new, and he tests yours before he uses it.
 
 Two permissions: an accessibility service, to read the text another app shows and to scroll through a long post on Reddit, and drawing over other apps, to sit there. If Android says he was denied access, open his App info, tap the three dots and pick "Allow restricted settings".
 
 <b>What leaves your phone</b>
 
-Nothing, until you ask. Then the text on the screen goes to Claude, and of an email the part past its edges as well. Long pieces are cut down to how they start and end. The whole post goes to Pangram. Pangram makes a page of every check, and anyone with the link can open it. What you are typing is never read.
+Nothing, until you ask. Then the text on the screen goes to Claude, or to the AI you picked in its place, and of an email the part past its edges as well. Long pieces are cut down to how they start and end. The whole post goes to Pangram. Pangram makes a page of every check, and anyone with the link can open it. What you are typing is never read.
 
 Your keys are stored on the phone, encrypted, and each goes only to the service it is for.
 

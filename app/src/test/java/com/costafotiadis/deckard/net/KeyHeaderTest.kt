@@ -2,6 +2,7 @@ package com.costafotiadis.deckard.net
 
 import com.costafotiadis.common.FlagProvider
 import com.costafotiadis.deckard.di.NetworkModule
+import com.costafotiadis.deckard.keys.ApiKey
 import com.costafotiadis.deckard.net.model.ApiClaudePing
 import com.costafotiadis.deckard.net.model.ApiClaudeThinking
 import io.mockk.every
@@ -16,8 +17,11 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.logging.HttpLoggingInterceptor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.UnknownServiceException
 
 /** Sends real requests as far as the network, to see what leaves the app and what gets into the log. */
 class KeyHeaderTest {
@@ -55,11 +59,31 @@ class KeyHeaderTest {
     }
 
     @Test
+    fun `another AI gets its key the way it wants it, or none at all`() = runTest {
+        val chat = NetworkModule.providesChatService(client, json)
+        chat.getModels("https://api.example.com/v1/models", ApiKey.from("other-key")!!.asBearer())
+        chat.getModels("http://192.168.1.20:11434/v1/models", bearer = null)
+
+        assertEquals("Bearer other-key", sent[0].header("Authorization"))
+        assertEquals("https://api.example.com/v1/models", "${sent[0].url}")
+        assertNull(sent[1].header("Authorization"))
+        assertEquals("http://192.168.1.20:11434/v1/models", "${sent[1].url}")
+    }
+
+    @Test
+    fun `Pangram and Claude are never spoken to without encryption`() {
+        val plain = NetworkModule.providesOkHttpClient(HttpLoggingInterceptor())
+
+        assertThrows(UnknownServiceException::class.java) { plain.newCall(Request.Builder().url("http://localhost:1/").build()).execute() }
+    }
+
+    @Test
     fun `the log has the requests, but not the keys`() = runTest {
         NetworkModule.providesPangramService(client, json).getModels("secret-key")
         NetworkModule.providesAnthropicService(client, json).ping("secret-key", ping())
+        NetworkModule.providesChatService(client, json).getModels("https://api.example.com/v1/models", ApiKey.from("secret-key")!!.asBearer())
 
-        assertTrue("$logged", "claude-haiku" in logged && "x-api-key" in logged)
+        assertTrue("$logged", "claude-haiku" in logged && "x-api-key" in logged && "Authorization" in logged)
         assertFalse("secret-key" in logged)
     }
 

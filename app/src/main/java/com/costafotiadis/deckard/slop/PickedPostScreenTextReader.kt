@@ -48,7 +48,7 @@ class PickedPostScreenTextReader @Inject constructor(
             post != null -> found(screen.long?.let { longPost(post, it) } ?: cleanedUp(wholeOf(post, screen)))
             screen.hasRules && isRulesOnly -> ScreenReadResult.Unavailable(ScreenReadFailure.NoPostFound)
             postPicker.isReady -> picked(screen, onPostFound)
-            else -> ScreenReadResult.Unavailable(ScreenReadFailure.PickerFailed(ServiceFailure.NoKey))
+            else -> ScreenReadResult.Unavailable(ScreenReadFailure.PickerFailed(postPicker.finder, ServiceFailure.NoKey))
         }
     }
 
@@ -62,13 +62,14 @@ class PickedPostScreenTextReader @Inject constructor(
      */
     private suspend fun picked(screen: ScreenText, onPostFound: (TextPlace) -> Unit): ScreenReadResult = coroutineScope {
         val hasEnough = AtomicBoolean()
+        val finder = postPicker.finder
         val page = async { screen.rest?.read(isEnough = hasEnough::get) }
         val (picked, took) = measureTimedValue { postPicker.pick(screen) }
         picked.fold(
             ifError = {
                 hasEnough.set(true)
                 logDebug { "picker failed after $took: $it" }
-                ScreenReadResult.Unavailable(ScreenReadFailure.PickerFailed(it.toServiceFailure()))
+                ScreenReadResult.Unavailable(ScreenReadFailure.PickerFailed(finder, it.toServiceFailure()))
             },
             ifSuccess = { text ->
                 hasEnough.set(text == null || text.pieces.isNotEmpty() && !text.isAlone)

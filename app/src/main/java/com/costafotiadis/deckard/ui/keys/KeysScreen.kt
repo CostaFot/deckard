@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,6 +50,7 @@ import com.costafotiadis.deckard.R
 import com.costafotiadis.deckard.keys.AiProvider
 import com.costafotiadis.deckard.keys.KeyCheck
 import com.costafotiadis.deckard.keys.KeyState
+import com.costafotiadis.deckard.keys.SavedAi
 import com.costafotiadis.deckard.mascot.Mood
 import com.costafotiadis.deckard.net.ServiceFailure
 import com.costafotiadis.deckard.slop.CLAUDE_MODEL
@@ -68,7 +70,7 @@ import kotlinx.coroutines.flow.collectLatest
 /**
  * Where the keys go in: a card for each provider, with what it does for him, what there is of a key, and
  * a box to paste one into. A key is checked before it is kept, so that whatever is wrong with it comes out
- * here and not over somebody's feed.
+ * here and not over somebody's feed. The last card is for an AI that nobody here has heard of ([OtherAiCard]).
  */
 @Composable
 internal fun KeysScreen(
@@ -76,6 +78,9 @@ internal fun KeysScreen(
     attempts: Map<AiProvider, KeyAttempt>,
     onSave: (AiProvider, String) -> Unit,
     onRemove: (AiProvider) -> Unit,
+    otherAi: SavedAi?,
+    otherAiProgress: OtherAiProgress,
+    otherAiActions: OtherAiActions,
     onBack: () -> Unit,
 ) = DeckardPage { gaze ->
     PageHeading(title = stringResource(R.string.keys_title), onBack = onBack, note = stringResource(R.string.keys_detail))
@@ -90,6 +95,13 @@ internal fun KeysScreen(
         )
         Spacer(Modifier.height(14.dp))
     }
+    OtherAiCard(
+        saved = otherAi,
+        progress = otherAiProgress,
+        hasClaude = keys[AiProvider.Claude] != KeyState.Missing,
+        actions = otherAiActions,
+        modifier = Modifier.padding(bottom = 24.dp),
+    )
 }
 
 @Composable
@@ -142,7 +154,7 @@ private fun KeyCard(
                     onClick = save,
                     enabled = canSave,
                 )
-                GetKeyButton(provider)
+                GetKeyButton(provider.keysPage)
             }
             if (attempt is KeyAttempt.Done) {
                 Text(
@@ -161,7 +173,7 @@ private fun KeyCard(
  * next frame is for the page to have shrunk by then.
  */
 @Composable
-private fun KeepAboveKeyboard(entry: BringIntoViewRequester) {
+internal fun KeepAboveKeyboard(entry: BringIntoViewRequester) {
     val keyboard = WindowInsets.ime
     val density = LocalDensity.current
     LaunchedEffect(entry, keyboard, density) {
@@ -172,19 +184,9 @@ private fun KeepAboveKeyboard(entry: BringIntoViewRequester) {
     }
 }
 
-/**
- * What there is of a key already, and the way to be rid of it. That takes a second tap, because Claude shows
- * a key once and never again, so one that is gone here is gone for good.
- */
+/** What there is of a key already, and the way to be rid of it. */
 @Composable
 private fun StoredKey(state: KeyState, canRemove: Boolean, onRemove: () -> Unit) {
-    var isAsking by remember(state) { mutableStateOf(false) }
-    LaunchedEffect(isAsking) {
-        if (isAsking) {
-            delay(SECOND_TAP_MILLIS)
-            isAsking = false
-        }
-    }
     when (state) {
         KeyState.Missing -> Unit
         KeyState.BuiltIn -> Text(
@@ -199,14 +201,30 @@ private fun StoredKey(state: KeyState, canRemove: Boolean, onRemove: () -> Unit)
             modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
         ) {
             Text(text = stringResource(R.string.keys_saved, state.ending), style = MaterialTheme.typography.titleSmall)
-            PageButton(
-                text = stringResource(if (isAsking) R.string.keys_remove_sure else R.string.keys_remove),
-                onClick = { if (isAsking) onRemove() else isAsking = true },
-                enabled = canRemove,
-                isQuiet = true,
-            )
+            RemoveButton(canRemove, onRemove)
         }
     }
+}
+
+/**
+ * Takes a second tap, because Claude shows a key once and never again, and so do others. One that is gone here is
+ * gone for good.
+ */
+@Composable
+internal fun RemoveButton(canRemove: Boolean, onRemove: () -> Unit) {
+    var isAsking by remember { mutableStateOf(false) }
+    LaunchedEffect(isAsking) {
+        if (isAsking) {
+            delay(SECOND_TAP_MILLIS)
+            isAsking = false
+        }
+    }
+    PageButton(
+        text = stringResource(if (isAsking) R.string.keys_remove_sure else R.string.keys_remove),
+        onClick = { if (isAsking) onRemove() else isAsking = true },
+        enabled = canRemove,
+        isQuiet = true,
+    )
 }
 
 /**
@@ -215,26 +233,22 @@ private fun StoredKey(state: KeyState, canRemove: Boolean, onRemove: () -> Unit)
  * is not a password, though, so the phone should not offer to remember it as one.
  */
 @Composable
-private fun KeyField(
+internal fun KeyField(
     draft: TextFieldState,
     label: String,
     enabled: Boolean,
-    onDone: () -> Unit,
+    imeAction: ImeAction = ImeAction.Done,
+    onDone: (() -> Unit)? = null,
 ) {
-    val colors = MaterialTheme.colorScheme
     OutlinedSecureTextField(
         state = draft,
         enabled = enabled,
         textStyle = MaterialTheme.typography.bodyLarge,
         label = { Text(text = label) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-        onKeyboardAction = { onDone() },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = imeAction),
+        onKeyboardAction = onDone?.let { done -> { done() } },
         shape = RoundedCornerShape(14.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = colors.onSurface,
-            focusedLabelColor = colors.onSurface,
-            cursorColor = colors.onSurface,
-        ),
+        colors = fieldColors(),
         modifier = Modifier
             .fillMaxWidth()
             .semantics {
@@ -244,13 +258,23 @@ private fun KeyField(
     )
 }
 
+/** The colours of a box to type into. */
+@Composable
+internal fun fieldColors(): TextFieldColors = MaterialTheme.colorScheme.let { colors ->
+    OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = colors.onSurface,
+        focusedLabelColor = colors.onSurface,
+        cursorColor = colors.onSurface,
+    )
+}
+
 /** Off to the provider's own site. There is nothing to be done here about a phone without a browser. */
 @Composable
-private fun GetKeyButton(provider: AiProvider) {
+internal fun GetKeyButton(page: String) {
     val uriHandler = LocalUriHandler.current
     PageButton(
         text = stringResource(R.string.keys_get),
-        onClick = { runCatching { uriHandler.openUri(provider.keysPage) } },
+        onClick = { runCatching { uriHandler.openUri(page) } },
         isQuiet = true,
     )
 }

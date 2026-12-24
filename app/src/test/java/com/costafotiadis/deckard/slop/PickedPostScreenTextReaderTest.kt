@@ -26,7 +26,7 @@ class PickedPostScreenTextReaderTest {
 
     private val capturer = ScreenTextCapturer()
     private val picker = FakePicker()
-    private val mode = MutableStateFlow(FindMode.RulesAndClaude)
+    private val mode = MutableStateFlow(FindMode.RulesAndFinder)
     private val reader = PickedPostScreenTextReader(capturer, picker, mockk<FindModeStore> { every { selected } returns mode })
     private val order = mutableListOf<String>()
 
@@ -121,7 +121,7 @@ class PickedPostScreenTextReaderTest {
         assertUnavailable(ScreenReadFailure.NoPostFound)
         assertEquals(listOf("captured"), order)
 
-        mode.value = FindMode.RulesAndClaude
+        mode.value = FindMode.RulesAndFinder
         assertText("Picked")
     }
 
@@ -256,7 +256,7 @@ class PickedPostScreenTextReaderTest {
         givenScreen(ANY_APP)
         picker.isReady = false
 
-        assertUnavailable(ScreenReadFailure.PickerFailed(ServiceFailure.NoKey))
+        assertUnavailable(ScreenReadFailure.PickerFailed(Finder.Claude, ServiceFailure.NoKey))
     }
 
     @Test
@@ -280,7 +280,7 @@ class PickedPostScreenTextReaderTest {
         assertUnavailable(ScreenReadFailure.NoPostFound)
 
         picker.picked = Result.Error(IOException("offline"))
-        assertUnavailable(ScreenReadFailure.PickerFailed(ServiceFailure.NoAnswer))
+        assertUnavailable(ScreenReadFailure.PickerFailed(Finder.Claude, ServiceFailure.NoAnswer))
     }
 
     private fun givenScreen(screen: ScreenText?) = capturer.setHandler {
@@ -300,6 +300,7 @@ class PickedPostScreenTextReaderTest {
         assertEquals(ScreenReadResult.Unavailable(reason), reader.read {})
 
     private inner class FakePicker : PostPicker {
+        override val finder = Finder.Claude
         override var isReady = true
         var extras: Result<Throwable, Set<Int>> = Result.Success(setOf(0))
         var picked: Result<Throwable, PickedText?> = Result.Success(PickedText(listOf(ScreenTextItem("Picked", 10, 90)), isAlone = false))

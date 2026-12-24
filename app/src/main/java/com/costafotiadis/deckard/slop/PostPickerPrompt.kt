@@ -2,9 +2,9 @@ package com.costafotiadis.deckard.slop
 
 import com.costafotiadis.deckard.accessibility.ScreenText
 import com.costafotiadis.deckard.accessibility.ScreenTextItem
-import com.costafotiadis.deckard.net.model.ApiClaudeLabelled
-import com.costafotiadis.deckard.net.model.ApiClaudeScreen
-import com.costafotiadis.deckard.net.model.ApiClaudeScreenKind
+import com.costafotiadis.deckard.net.model.ApiLabelled
+import com.costafotiadis.deckard.net.model.ApiScreenAnswer
+import com.costafotiadis.deckard.net.model.ApiScreenKind
 
 /**
  * The two questions put to the model, and the choice made from its answer.
@@ -87,7 +87,7 @@ internal object PostPickerPrompt {
      * above it, counting from the header of its card. A chat can list its messages from the last to the
      * first, so this goes by where they are and not by their order.
      */
-    fun textInTheMiddle(answer: ApiClaudeScreen, screen: ScreenText): PickedText? {
+    fun textInTheMiddle(answer: ApiScreenAnswer, screen: ScreenText): PickedText? {
         val texts = texts(answer, screen)
         val notice = answer.notice.mapNotNull { screen.items.getOrNull(it - 1) }
         val middle = screen.height / 2
@@ -95,8 +95,8 @@ internal object PostPickerPrompt {
             ?: texts.filter { it.first().top <= middle + HEADER_SHARE * screen.height }.maxByOrNull { it.first().top }
             ?: texts.minByOrNull { it.first().top }
             ?: emptyList()
-        val isCovered = if (text.isEmpty()) answer.screen == ApiClaudeScreenKind.Notice else text.isBehind(notice, screen)
-        return if (isCovered) null else PickedText(text, isAlone = answer.screen == ApiClaudeScreenKind.OneText, notice)
+        val isCovered = if (text.isEmpty()) answer.screen == ApiScreenKind.Notice else text.isBehind(notice, screen)
+        return if (isCovered) null else PickedText(text, isAlone = answer.screen == ApiScreenKind.OneText, notice)
     }
 
     /**
@@ -120,7 +120,7 @@ internal object PostPickerPrompt {
      * web pages do not, so there an answer that names some is taken for a slip. So is a piece it names both as
      * text and as part of a notice, and one that is only a button.
      */
-    private fun texts(answer: ApiClaudeScreen, screen: ScreenText): List<List<ScreenTextItem>> {
+    private fun texts(answer: ApiScreenAnswer, screen: ScreenText): List<List<ScreenTextItem>> {
         val whole = screen.items.indices.filter { screen.items[it].isWhole }.map { it + 1 }
         val inPage = screen.items.indices.filter { screen.items[it].inPage }.map { it + 1 }
         val labelled = answer.labelled.associateBy { it.piece } - whole - inPage
@@ -129,8 +129,8 @@ internal object PostPickerPrompt {
         val texts = pieces.fold(emptyList<List<Int>>()) { texts, piece ->
             val last = texts.lastOrNull()
             val goesOn = last != null && piece !in alone && last.last() !in alone && when (answer.screen) {
-                ApiClaudeScreenKind.OneText -> true
-                ApiClaudeScreenKind.Chat, ApiClaudeScreenKind.Listing -> false
+                ApiScreenKind.OneText -> true
+                ApiScreenKind.Chat, ApiScreenKind.Listing -> false
                 else -> last.last() == piece - 1
             }
             if (last != null && goesOn) texts.dropLast(1) + listOf(last + piece) else texts + listOf(listOf(piece))
@@ -144,7 +144,7 @@ internal object PostPickerPrompt {
     }
 
     /** The part of this text from where the [label] says it starts to where it says it ends. */
-    private fun String.within(label: ApiClaudeLabelled): String {
+    private fun String.within(label: ApiLabelled): String {
         val start = find(label.first.words(), fromEnd = false)?.first ?: 0
         val end = find(label.last.words(), fromEnd = true)?.last ?: lastIndex
         return if (start < end) substring(start, end + 1) else this

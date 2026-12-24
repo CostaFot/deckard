@@ -3,9 +3,11 @@ package com.costafotiadis.deckard.net
 import com.costafotiadis.common.result.attempt
 import com.costafotiadis.common.result.fold
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
 import retrofit2.HttpException
 
 /**
@@ -53,10 +55,11 @@ fun Throwable.toServiceFailure(): ServiceFailure = when (this) {
 private fun refusal(status: Int, body: JsonObject): ServiceFailure {
     val error = body["error"] as? JsonObject
     val isOverSpendLimit = (error?.get("details") as? JsonObject)?.text("error_code") in SPEND_LIMIT_CODES
+    val names = setOfNotNull(error?.text("type"), error?.text("code"))
     return when {
         status == 401 -> ServiceFailure.KeyRefused
-        status == 402 -> ServiceFailure.OutOfCredit
-        status == 404 && error?.text("type") == "not_found_error" -> ServiceFailure.NoModel
+        status == 402 || names.any { it in EMPTY_ACCOUNT_CODES } -> ServiceFailure.OutOfCredit
+        status == 404 && names.any { it in NO_MODEL_CODES } -> ServiceFailure.NoModel
         status in 400..499 && (status !in PASSING_CODES || isOverSpendLimit) ->
             ServiceFailure.TurnedDown(words = (error?.text("message") ?: body.text("detail"))?.shortened())
 
@@ -64,10 +67,16 @@ private fun refusal(status: Int, body: JsonObject): ServiceFailure {
     }
 }
 
-/** The JSON object that came with the refusal, or an empty one. Peeks, so that it can be asked for again. */
-private fun HttpException.errorBody(): JsonObject =
-    attempt { Json.parseToJsonElement(response()!!.errorBody()!!.source().peek().readUtf8()) as JsonObject }
-        .fold(ifError = { JsonObject(emptyMap()) }, ifSuccess = { it })
+/**
+ * The JSON object that came with the refusal, or an empty one. Google puts it into a list. Peeks, so that it
+ * can be asked for again.
+ */
+private fun HttpException.errorBody(): JsonObject = attempt {
+    when (val body = Json.parseToJsonElement(response()!!.errorBody()!!.source().peek().readUtf8())) {
+        is JsonArray -> body.first().jsonObject
+        else -> body.jsonObject
+    }
+}.fold(ifError = { JsonObject(emptyMap()) }, ifSuccess = { it })
 
 private fun JsonObject.text(name: String): String? =
     (get(name) as? JsonPrimitive)?.contentOrNull?.trim()?.ifEmpty { null }
@@ -79,6 +88,12 @@ internal val PASSING_CODES = setOf(408, 429)
 
 /** The two reasons for a 429 that do not pass by themselves: Claude's caps on what an account may spend. */
 private val SPEND_LIMIT_CODES = setOf("enforced_spend_limit_reached", "contract_spend_limit_reached")
+
+/** How OpenAI says that an account is empty, which it does with a 429 like any other. */
+private val EMPTY_ACCOUNT_CODES = setOf("credit_balance_exhausted", "insufficient_quota")
+
+/** How Claude and OpenAI say that there is no such model, and not that there is no such page. */
+private val NO_MODEL_CODES = setOf("not_found_error", "model_not_found")
 
 /** What fits a speech bubble without it taking over the screen. */
 private const val MAX_WORDS_LENGTH = 220

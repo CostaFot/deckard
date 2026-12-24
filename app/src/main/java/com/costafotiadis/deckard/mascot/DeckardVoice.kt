@@ -3,6 +3,7 @@ package com.costafotiadis.deckard.mascot
 import com.costafotiadis.deckard.R
 import com.costafotiadis.deckard.keys.AiProvider
 import com.costafotiadis.deckard.net.ServiceFailure
+import com.costafotiadis.deckard.slop.Finder
 import com.costafotiadis.deckard.slop.MIN_WORDS_TO_DETECT
 import com.costafotiadis.deckard.slop.ScreenReadFailure
 import com.costafotiadis.deckard.slop.SlopLabel
@@ -44,7 +45,7 @@ object DeckardVoice {
     fun setback(reason: NoVerdict): TextResource = when (reason) {
         is NoVerdict.CouldNotRead -> couldNotRead(reason.failure)
         NoVerdict.NotEnoughText -> TextResource.simple(R.string.voice_too_thin, MIN_WORDS_TO_DETECT)
-        is NoVerdict.DetectorFailed -> letDown(by = AiProvider.Pangram, reason.why)
+        is NoVerdict.DetectorFailed -> letDownByDetector(reason.why)
     }
 
     /**
@@ -77,37 +78,53 @@ object DeckardVoice {
         ScreenReadFailure.NoAccessibilityService ->
             TextResource.simple(R.string.voice_no_accessibility_service)
 
-        is ScreenReadFailure.PickerFailed -> letDown(by = AiProvider.Claude, failure.why)
+        is ScreenReadFailure.PickerFailed -> letDownBy(failure.finder, failure.why)
         ScreenReadFailure.NoTextFound -> TextResource.simple(R.string.voice_no_text_found)
         ScreenReadFailure.NoPostFound -> TextResource.simple(R.string.voice_no_post_found)
     }
 
+    private fun letDownByDetector(why: ServiceFailure): TextResource = letDown(
+        by = AiProvider.Pangram.label,
+        why = why,
+        noKey = TextResource.simple(R.string.voice_no_pangram_key),
+        noAnswer = TextResource.simple(R.string.voice_detector_unreachable),
+        noModel = TextResource.simple(R.string.voice_no_model, AiProvider.Pangram.label),
+    )
+
+    private fun letDownBy(finder: Finder, why: ServiceFailure): TextResource = letDown(
+        by = finder.label,
+        why = why,
+        noKey = when (finder) {
+            Finder.Claude -> TextResource.simple(R.string.voice_no_finder)
+            is Finder.Other -> TextResource.simple(R.string.voice_finder_key_lost, finder.label)
+        },
+        noAnswer = TextResource.simple(R.string.voice_picker_unreachable),
+        noModel = when (finder) {
+            Finder.Claude -> TextResource.simple(R.string.voice_no_model, finder.label)
+            is Finder.Other -> TextResource.simple(R.string.voice_no_such_model, finder.label, finder.model)
+        },
+    )
+
     /**
-     * What he says when one of the two he relies on is no help. Without a key, or without an answer, it is
+     * What he says when one of the two he relies on is no help. Without a key, a model or an answer, it is
      * about what he needed them for. The rest is between them and whoever pays for the account, so he names
      * them and passes on what they said.
      */
-    private fun letDown(by: AiProvider, why: ServiceFailure): TextResource = when (why) {
-        ServiceFailure.NoKey -> TextResource.simple(
-            when (by) {
-                AiProvider.Pangram -> R.string.voice_no_pangram_key
-                AiProvider.Claude -> R.string.voice_no_claude_key
-            },
-        )
-
-        ServiceFailure.NoAnswer -> TextResource.simple(
-            when (by) {
-                AiProvider.Pangram -> R.string.voice_detector_unreachable
-                AiProvider.Claude -> R.string.voice_picker_unreachable
-            },
-        )
-
-        ServiceFailure.KeyRefused -> TextResource.simple(R.string.voice_key_refused, by.label)
-        ServiceFailure.OutOfCredit -> TextResource.simple(R.string.voice_out_of_credit, by.label)
-        ServiceFailure.NoModel -> TextResource.simple(R.string.voice_no_model, by.label)
+    private fun letDown(
+        by: String,
+        why: ServiceFailure,
+        noKey: TextResource,
+        noAnswer: TextResource,
+        noModel: TextResource,
+    ): TextResource = when (why) {
+        ServiceFailure.NoKey -> noKey
+        ServiceFailure.NoAnswer -> noAnswer
+        ServiceFailure.NoModel -> noModel
+        ServiceFailure.KeyRefused -> TextResource.simple(R.string.voice_key_refused, by)
+        ServiceFailure.OutOfCredit -> TextResource.simple(R.string.voice_out_of_credit, by)
         is ServiceFailure.TurnedDown -> when (why.words) {
-            null -> TextResource.simple(R.string.voice_turned_down, by.label)
-            else -> TextResource.simple(R.string.voice_turned_down_with_words, by.label, why.words)
+            null -> TextResource.simple(R.string.voice_turned_down, by)
+            else -> TextResource.simple(R.string.voice_turned_down_with_words, by, why.words)
         }
     }
 }
