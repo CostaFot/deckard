@@ -77,6 +77,11 @@ class SavedScreensTest {
     }
 
     @Test
+    fun `none of the screens is taken for a page that has yet to load`() {
+        assertEquals(emptyList<String>(), screens().filter { it.nodes.isWaitingForPage() }.map { it.name })
+    }
+
+    @Test
     fun `whoever is asked gets at least nine screens in ten right of every kind`() = runBlocking {
         val runs = (System.getenv("ASK_TIMES") ?: System.getenv("ASK_CLAUDE"))?.toIntOrNull() ?: 0
         val screens = screens()

@@ -447,8 +447,8 @@ key does not go through `DeckardVoice`: somebody is there to put something right
           down, and after 12 seconds it gives up (COS-506).
 - **Whoever is asked is called the finder** (`slop/Finder`), and everything here that says Claude goes for
   another AI as well (see *Another AI* below). `ChosenPostPicker` passes a question on to whichever is in force.
-- **`scripts/check-picker` scores all of this** on 279 saved screens, by running the app's own
-  code on them (`SavedScreensTest`) and asking Claude three times about each: 278 came out right
+- **`scripts/check-picker` scores all of this** on 280 saved screens, by running the app's own
+  code on them (`SavedScreensTest`) and asking Claude three times about each: 279 came out right
   every time on 2026-12-24, half of the answers in under 0.7 s, for under ten cents. On the ones
   that are cut short it checks where the marks go as well (`seen`). **Run it after touching a
   prompt, a rule or `ScreenText.kt`.** A prompt tried through Claude Code instead looks fine when it is
@@ -458,7 +458,9 @@ key does not go through `DeckardVoice`: somebody is there to put something right
   people's posts, so they are gitignored and only in Costa's main checkout; the ones that need no Claude
   also run with the unit tests there, and CI skips them.
 - A browser works out what a page says only once somebody asks, so `readWindow()` keeps asking until
-  the page is no longer one big empty box, and the service empties its node cache before every read:
+  the page is no longer one big empty box, for five seconds at most. Chrome's is a plain frame like the one
+  Google Maps leaves over its screen once it has asked somebody to sign in, and what tells them apart is that
+  only a page takes keys (COS-550). The service empties its node cache before every read:
   it listens to events only while it scrolls a list and while he is at a post, so nothing else would tell it
   that the screen has changed. Gmail leaves the body of an email out until it is scrolled, and hands it over when
   asked for that view by its id.

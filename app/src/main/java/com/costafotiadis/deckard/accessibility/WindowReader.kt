@@ -180,6 +180,7 @@ internal class WindowReader(private val root: AccessibilityNodeInfo, private val
         pageTop = extras.getInt(PAGE_TOP, bounds.top),
         pageBottom = extras.getInt(PAGE_BOTTOM, bounds.bottom),
         beyond = beyond,
+        takesKeys = isFocusable,
     )
 
     /** The part of this text from the first word to the last that the app names the language of ([NodeText.withLanguage]). */

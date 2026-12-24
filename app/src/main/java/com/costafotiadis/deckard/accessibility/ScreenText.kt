@@ -92,7 +92,8 @@ data class RulesPost(
  * the [id] it has on the page, and the address a [link] leads to. [pageTop] and [pageBottom] are where it
  * is on the page: a browser may cut the other two off at the edge of the screen. The ones [beyond] the
  * screen, or hidden by a box they are in, only matter when the rest of a text is wanted ([WebPage]). A list that
- * [scrolls] has more of itself [above] or [below] what is on the screen.
+ * [scrolls] has more of itself [above] or [below] what is on the screen. What [takesKeys] can be typed or tabbed
+ * into, which a page always can.
  */
 @Serializable
 internal data class NodeText(
@@ -115,6 +116,7 @@ internal data class NodeText(
     val beyond: Boolean = false,
     val above: Boolean = false,
     val below: Boolean = false,
+    val takesKeys: Boolean = false,
 )
 
 /**
@@ -143,12 +145,16 @@ internal data class ScreenNodes(
 
     /**
      * Whether most of the screen is one empty box. That is what a web page looks like at first: a
-     * browser only works out what a page says once somebody asks.
+     * browser only works out what a page says once somebody asks. In Chrome that box says it is a plain frame,
+     * and so do the ones an app leaves lying over its screen with nothing in them, as Google Maps does once it has
+     * asked somebody to sign in. Those never take keys.
      */
     fun isWaitingForPage(): Boolean = nodes.withIndex().any { (i, node) ->
         val isEmpty = (nodes.getOrNull(i + 1)?.depth ?: 0) <= node.depth
-        isEmpty && node.readable && node.type in BOXES && node.bottom - node.top > height / 2
+        isEmpty && node.readable && node.canHoldPage() && node.bottom - node.top > height / 2
     }
+
+    private fun NodeText.canHoldPage(): Boolean = type == WEB_PAGE || type == FRAME && takesKeys
 }
 
 /**
@@ -400,10 +406,10 @@ internal const val WEB_PAGE = "android.webkit.WebView"
 internal const val PAGER = "androidx.viewpager.widget.ViewPager"
 internal const val SCROLL_VIEW = "android.widget.ScrollView"
 private const val BUTTON = "android.widget.Button"
+private const val FRAME = "android.widget.FrameLayout"
 
 /** A button that says more than this can have all of a review on it. */
 private const val WORDS_ON_A_BUTTON = 12
-private val BOXES = setOf("android.widget.FrameLayout", WEB_PAGE)
 private val PICTURES = setOf("android.widget.Image", "android.widget.ImageView", "android.widget.ImageButton")
 private const val OPENING = "([{\u201C\u2018\u00AB"
 private const val CLOSING = ".,;:!?)]}[\u201D\u2019\u00BB\u2026"

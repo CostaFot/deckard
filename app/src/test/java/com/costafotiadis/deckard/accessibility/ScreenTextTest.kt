@@ -196,6 +196,15 @@ class ScreenTextTest {
     }
 
     @Test
+    fun `waits for the frame Chrome puts a page in, and not for one an app left empty over its screen`() {
+        fun frame(depth: Int, takesKeys: Boolean) =
+            node(null, top = 63, bottom = HEIGHT, depth = depth, type = "android.widget.FrameLayout", takesKeys = takesKeys)
+
+        assertTrue(screen(node(null, bottom = HEIGHT), frame(depth = 1, takesKeys = true), node("New tab", depth = 1)).isWaitingForPage())
+        assertFalse(screen(node(null, bottom = HEIGHT), node("A review", depth = 1), frame(depth = 1, takesKeys = false)).isWaitingForPage())
+    }
+
+    @Test
     fun `finds where a sorted list starts to match`() {
         assertEquals(700, firstIndexWhere(1_000) { it >= 700 })
         assertEquals(0, firstIndexWhere(1_000) { true })
