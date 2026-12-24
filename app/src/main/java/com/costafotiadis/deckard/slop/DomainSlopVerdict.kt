@@ -5,9 +5,8 @@ package com.costafotiadis.deckard.slop
  * breakdown for now (mapped from the API layer); the consumer-facing shape will be refined later.
  * Provider-agnostic — independent of which detection backend produced it.
  *
- * [label] is the judgement: three-way, because the detector's is. What the verdict *reads* as is
- * [headline] (the detector's own phrase) over [fractionHuman], the one share that means the same
- * thing under every label.
+ * [label] is the judgement: three-way, because the detector's is. The figure that goes with it is
+ * [fractionHuman], the one share that means the same thing under every label.
  */
 data class DomainSlopVerdict(
     val label: SlopLabel,

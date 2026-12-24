@@ -18,7 +18,7 @@ val localProperties = Properties().apply {
 fun apiKey(name: String): String = System.getenv(name)?.takeIf { it.isNotBlank() }
     ?: localProperties.getProperty(name, "")
 
-// A canned verdict for seeing the report card without spending a Pangram call, e.g.
+// A canned verdict for seeing what Deckard makes of a post without spending a Pangram call, e.g.
 // `./gradlew :app:installDebug -PmockVerdict=assisted`. One of ai / assisted / human / mixed; any
 // other value (and every release build) leaves detection real.
 val mockVerdict: String = (findProperty("mockVerdict") as String?).orEmpty().ifBlank { "off" }

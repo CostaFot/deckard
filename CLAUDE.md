@@ -5,10 +5,10 @@
 
 ## What this is
 
-**deckard** — an Android **AI-slop detector**. A floating "Deckard" mascot lives in a system
-overlay over every app; summoning it finds the post on the current screen and has Pangram judge
-whether it is AI-generated "slop". The text comes from the app in front through the accessibility
-service, Claude Haiku says which of it is the post, and the post goes to Pangram.
+**deckard** — an Android **AI-slop detector**. An old wizard called Deckard lives in a system
+overlay over every app; calling him finds the post on the current screen, has Pangram judge whether it is
+AI-generated "slop", and has him mark it up with a red pencil. The text comes from the app in front through
+the accessibility service, Claude Haiku says which of it is the post, and the post goes to Pangram.
 
 The UI is Jetpack Compose, but it's rendered into `WindowManager` overlay windows from a plain
 `Service` (and driven by an `AccessibilityService`), **not** a normal Activity — the only Activity
@@ -68,18 +68,17 @@ what fails when one is missing.
 
 **`scripts/deckard` drives the debug build on a connected device** and is the fast way to see a
 change working: `install [ai|assisted|human|mixed]` (build, install, re-grant, wait for the
-accessibility service to bind), `grant`, `start` / `stop` / `dismiss`, `summon` (a double tap on the
-tab), `read [file.json]` (save the text he would read off this screen), `mode [rules|claude]` (how
+accessibility service to bind), `grant`, `start` / `stop` / `dismiss`, `summon` (a double tap on
+his hat), `read [file.json]` (save the text he would read off this screen), `mode [rules|claude]` (how
 he finds the text — see *Screen reading* below), `limit [1000|5000|10000|none]` (the most of one text
-he checks — see *Slop detection* below), `effect [name]` / `shutter [package]` (pick and
-fire the screenshot effect — see *The shutter* below), `shot`, `log`. It is *On a device* below,
+he checks — see *Slop detection* below), `shot`, `log`. It is *On a device* below,
 automated — including both traps that make the accessibility setting silently revert, and the rebind
 after every reinstall. Every wait polls for the state it wants rather than sleeping a guessed number
 of seconds.
 
 To use it after install, open the app and work through `MainActivity`'s setup screen: enable the
 accessibility service (it reads the screen's text), grant draw-over-apps, add a Pangram key, then start
-Deckard. A **double tap** on the left-edge tab summons the mascot, who judges the post in the middle of
+Deckard. A **double tap** on his hat at the left edge calls him, and he judges the post in the middle of
 the screen.
 
 **The keys are the user's own**, pasted in on the Keys screen (see *Keys* below). Pangram's is needed to
@@ -152,30 +151,67 @@ apksigner sign --alignment-preserved true --v1-signing-enabled false --ks <keyst
 
 ### Overlay service — `mascot/DeckardOverlayService.kt`
 
-- A plain started `Service` (no Activity host) that hosts two `WindowManager` overlay windows: the
-  draggable mascot (`mascot/DeckardComposeView.kt` — `mascot/DeckardMascot.kt`'s plated 🧙 with a
-  tailed bubble or the verdict report card beneath him, and an always-present X close control riding
-  the plate's corner), and the always-present left-edge summon tab
-  (`mascot/DeckardEdgeHandleView.kt`).
-- The overlay window is WRAP_CONTENT, so any shadow drawn outside the content is clipped square at
-  the window edge. `DeckardComposeView` pads the root by `OVERLAY_SHADOW_ROOM` to give the mascot's
-  and the card's shadows room inside the window; the service's x offset compensates for that padding.
-- **An overlay window must never have no size.** Android stops drawing it, and the last picture drawn
-  stays on the screen, over every app, with nothing to tap it away by. It takes one hang of a tenth of a
-  second while he fades. So `DeckardComposeView` keeps 1 dp of nothing in its window while he is away.
-  `cmd activity freeze` right after the X makes such a hang on purpose.
+- A plain started `Service` (no Activity host). It keeps one small window up, his hat at the left edge
+  (`mascot/HatView.kt`), and runs one **visit** at a time: calling him, judging what was read, and taking
+  everything of his off the screen again (see *A visit* below).
 - An overlay service has no lifecycle/decor-view callbacks, so the service implements
   `LifecycleOwner` + `ViewModelStoreOwner` + `SavedStateRegistryOwner` itself, drives its own
   `LifecycleRegistry` to RESUMED, and sets the view-tree owners directly on each overlay view — all
   required for Compose to compose and recompose.
-- The edge tab (`mascot/DeckardEdgeHandleView.kt`) carries **one gesture**: a **double tap** (with a
-  haptic tick) summons through `summon()` → `readScreenAndJudge()`. It is on the tab and not on the
-  post because Android gives an overlay no way to notice a tap in the app beneath without taking it
-  away from that app. It declares no `setSystemGestureExclusionRects`: a tap never moves, so the
-  back gesture has nothing to take, and a swipe on the tab is the app's back gesture like anywhere
-  else on the edge.
-- Requires the draw-over-apps permission (checked in `onCreate`) and the accessibility service
-  (for the text). Started/stopped from `MainActivity`'s setup screen.
+- His hat carries **one gesture**: a **double tap** (with a haptic tick) calls him through `summon()` →
+  `readScreenAndJudge()`. It is on the hat and not on the post because Android gives an overlay no way to
+  notice a tap in the app beneath without taking it away from that app. It declares no
+  `setSystemGestureExclusionRects`: a tap never moves, so the back gesture has nothing to take, and a swipe
+  on the hat is the app's back gesture like anywhere else on the edge. While he wears it, the window is
+  invisible and takes no touches.
+- Requires the draw-over-apps permission (checked in `onCreate`) and the accessibility service (for the
+  text, and for the windows of a visit). Started/stopped from `MainActivity`'s setup screen.
+
+### A visit — `mascot/` + `pencil/`
+
+From the double tap until he has gone. He leans in from the edge, climbs up behind the post and reads it over
+the top edge, and the pencil follows the lines until the verdict is there. Then he writes it on the post.
+
+- **`Visit` is all there is to know about one**: what has happened so far (found, lost, answered, opened,
+  left) and when, in milliseconds since he came. Everything on the screen is drawn from those moments and the
+  time (`Stage`, `OldMan`, `MarkedPage`), so a frame is a pure function: a preview can show any moment, and
+  `VisitTest` needs no screen. The post can be found and judged sooner than he can climb up to it, so `found`
+  and `answered` put off a moment he has not had the time for.
+- **What he writes** (`pencil/Marks.kt`): a stroke through what a machine wrote, a tick at what a person wrote,
+  a wavy line next to what they wrote together, and *Slop*, *Mixed* or *Human* across the bottom corner. A
+  mixture gets a mark for each of its parts, everything else one for the whole text. He writes only letters
+  that `Lettering.kt` has, so **a new word needs its letters first** (`MarksTest` fails without them).
+- **He keeps the rest to himself** until he or the word is tapped: his line, the human share, the full
+  analysis, the link, Off you go (`WhatHeSays.kt`). With nothing to write, or no page to write it on, he says it
+  right away: a text that was shared with him, a post that has moved, and whatever could not be judged.
+- **What covers the screen has to be a window of the accessibility service** (`TrustedWindows`,
+  `TYPE_ACCESSIBILITY_OVERLAY`). An ordinary overlay with `FLAG_NOT_TOUCHABLE` is faded to 0.8 by Android 13
+  and later, and Android 12 keeps the touches from the app underneath (COS-491). A trusted one is drawn as it
+  is and lets every touch through. It also lies over the notification shade, the keyboard and the lock screen,
+  so something else coming up over the post counts as the page moving, and the screen turning off ends the
+  visit. Without the service he stays at the edge, in a window no bigger than he is.
+- **Four windows** (`VisitOnScreen`): that one, with everything drawn in it; an invisible one over him and one
+  over the word, to be tapped (`TapTarget`); and one for what he says. A swipe that begins on him or on the word
+  never gets to the app, so it is **done again** with a gesture of the accessibility service (`Swipe`).
+- **When the page moves the marks go**, because they would be next to other lines. An app says when a list
+  has scrolled, but Chrome says something once at the start of a scroll and then nothing, so `ScreenInFront`
+  also looks every 400 ms whether the three longest texts at the post are where they were. If he has not
+  answered yet he goes back to the edge and says it there.
+- **Which line is where** (`accessibility/ReadScreen.kt`): Android gives the box of every letter of a text.
+  Chrome looks those up only for a screen reader and gives anybody else the box of the whole paragraph, so
+  there the lines are worked out from its height. `PartsOnScreen.kt` then finds each line in Pangram's
+  parts by its letters and digits alone, since the judged text was put together from what the app says and
+  not from what it draws.
+- **However it ends, everything of his comes off the screen**: a visit is one coroutine and its `finally`
+  takes the windows down. That is what makes it safe to cover the screen with one nobody can touch.
+- **An overlay window must never have no size.** Android stops drawing it, and the last picture drawn stays on
+  the screen, over every app, with nothing to tap it away by. It takes one hang of a tenth of a second while
+  he leaves. So a window is made invisible or taken down, and never shrunk to nothing. `cmd activity freeze`
+  right after *Off you go* makes such a hang on purpose.
+- **Looking at it**: `-PmockVerdict=mixed` judges for free (see *Slop detection*), and
+  `android preview render app --fqn=com.costafotiadis.deckard.mascot.<name>` draws a preview from
+  `app/src/debug` without a device. `uiautomator dump` makes Android switch every accessibility service off
+  while it looks, which ends the visit; `dumpsys window windows` leaves him alone.
 
 ### The Activity's three screens — `ui/`
 
@@ -195,112 +231,61 @@ meant to grow a section at a time.
   is now dead (COS-246).
 - The `entry<T> { }` builder inside `entryProvider { }` is a **member** of `EntryProviderScope`, not
   a top-level function — importing `androidx.navigation3.runtime.entry` does not resolve.
-- The three choices are hoisted to `MainActivity`, which injects `FindModeStore`, `CheckLimitStore`
-  and `ShutterEffectStore` and passes them down, because each store is a process-wide singleton that
+- The two choices are hoisted to `MainActivity`, which injects `FindModeStore` and `CheckLimitStore`
+  and passes them down, because each store is a process-wide singleton that
   is read outside the Activity too: the settings screen is one of two things looking at the same
   value, not the place it lives. The keys go through `KeysViewModel`, because checking one takes a moment
   that a turn of the phone should not cut short.
-- The page frame the screens are written on is `ui/component/PageScaffolding.kt` (`DeckardPage`,
-  `PageHeading`, `SectionLabel`, `Detail`, `PageButton`). It is a column rather than a Surface so a
-  caller can draw over it — the settings screen plays an effect full-size on top of its own page.
+- What the screens are written with is in `ui/component/PageScaffolding.kt`: the page is a sky (`DeckardPage`)
+  with cards on it (`PageCard`), and he looks over the top of one of them (`withHimBehind`). His eyes follow
+  whatever is touched (`mascot/Onlooker.kt`), and he says what is still missing before he can start.
 - **`scripts/deckard` knows about the screens behind the setup screen.** A relaunch resumes the back
   stack where it was left, so `open_setup` goes back up (by the `Back to setup` control that is on both of
-  them) before anything taps the setup screen, and `open_settings` taps through before the `mode`,
-  `limit` and `effect` verbs can reach a row. The setup and the settings screen are told apart by a line
-  only one of them says (`WHAT HE NEEDS`, `HOW HE FINDS THE TEXT`) — the door's own title is on both.
+  them) before anything taps the setup screen, and `open_settings` taps through before the `mode`
+  and `limit` verbs can reach a row. The setup and the settings screen are told apart by a line
+  only one of them says (`AI-slop detector`, `How I find the text`) — the door's own title is on both.
 
-### The shutter — `shutter/`
+### Deckard's look — `design/theme/` + `mascot/Wizard.kt`
 
-A read of your screen says so, and every summon reads it, so every summon says so. (Shared text — `ShareTextActivity` — reads no screen and stays silent.)
+The old man's pencil: an old wizard in a pointed hat with a red pencil, whom Costa picked out of a handful of
+spikes (COS-495). The others are kept on the branch `claude/project-thread-6cjlf0` for reference.
 
-- **The constraint that shapes it**: the effect must not be in the way of the read. A picture of the
-  display has the overlay windows in it, so a reader that takes one (none does now, COS-455 may) would read
-  the effect along with the post. So the window goes up inside `ScreenTextReader.read`'s
-  `onScreenCaptured` callback and never a moment earlier — the same seam `show(Thinking)` hangs off
-  (see `a7613cc`). Ordering: double tap, haptic, capture, effect + Deckard, picking, verdict.
-- **The seam** — `ShutterPainter` is a painter over a rectangle: the size, where it is in the run
-  (`ShutterFrame`), and one ink. Knowing nothing else is what lets the same code draw full-screen
-  over another app and miniature in the settings screen's picker. `ShutterFrame.scale` is 1 at full
-  size and a fraction in the miniature, so every dp shrinks with it — **the picker is not a mock-up
-  of the effect, it is the effect**.
-- **Four at once, on purpose** (`ShutterEffect`): `CropMarks`, `Bloom`, `Highlight`, `Stamp`, and
-  `None`, because a comparison needs a baseline. All of them are ink (`onSurface`) at some alpha:
-  there are no accent roles here and each `StampInk` means one specific verdict, so borrowing one
-  would be a naming lie. Nothing blurs — a full-screen blur is the heaviest thing to draw, and an effect that
-  stutters exactly when it is meant to reassure is a failed effect. `key` is what is persisted, so
-  it outlives a renamed constant (`ShutterEffectTest`).
-- **`ShutterSurface`** drives a run: Snap → Working (loops while `running`) → Release →
-  `onFinished`. One `withFrameMillis` loop writes a frame that is read **only inside `drawBehind`**,
-  so sixty frames a second invalidate the draw and recompose nothing. Two traps, both load-bearing:
-    - `running` is read through a `State` inside `snapshotFlow`. A captured `Boolean` parameter is
-      fixed at the composition that started the effect, so the run never hears that it is over and
-      the window sits there until the safety release.
-    - Working self-releases after 30s. A full-screen overlay that never leaves is worse than an
-      effect that never plays.
-- **The window** (`DeckardShutterView` + `DeckardOverlayService.shutterParams`): `MATCH_PARENT`,
-  `FLAG_NOT_TOUCHABLE` so it cannot take a gesture from the app under it, and
-  `FLAG_LAYOUT_IN_SCREEN` + `LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS` — without those last two it stops
-  at the system bars, and an edge effect that misses the edges has nothing left to be. It is removed
-  on `onFinished`, not when the run is closed: the release has to finish playing first.
-- **The re-entrancy trap**: a second summon cancels the first, whose `finally` then runs *after* the
-  second has opened its own shutter. Each run carries a token and only closes the shutter while it
-  still owns it. Get this wrong and a full-screen window is left over every app the user opens.
-- **Trying them** — the picker on the settings screen, with a live miniature per row; tapping a row
-  selects it *and* plays it full-size over the Activity, so a variant costs no Claude and no Pangram
-  call. Over a real app, which is the only place the edges read correctly,
-  `scripts/deckard effect <name>` picks one and `scripts/deckard shutter [package]` fires it: the
-  read that normally triggers one goes on to both of them, so debug builds carry a
-  runtime-registered broadcast receiver that just plays it.
-- **Open**: the ink follows the *device* theme, not the app's. An effect reads over an app whose
-  ground matches the device theme and washes out when they diverge — a light-themed phone over a
-  dark app draws near-black on near-black. Whatever fixes that applies to all four, since all four
-  are staying (COS-247).
-
-### Deckard's look — `design/theme/` + `mascot/DeckardLook.kt`
-
-The overlay draws on top of arbitrary apps, so it can't inherit its surroundings — it carries its
-own register, and the setup screen wears it too so the app and the overlay read as one product. That
-register **is** the Material scheme rather than a palette sitting beside one: `design/theme/Color.kt`
-holds the paint and `AppTheme` (`design/theme/Theme.kt`) maps it onto the M3 roles, so stock
-components inherit it and nothing has to be hand-plumbed at the call site.
-
-- **The mapping**: paper → `surface`/`background`, ink → `onSurface`/`primary`, inkMuted →
-  `onSurfaceVariant`/`outline`, hairline → `surfaceVariant`/`outlineVariant`. Read them through
-  `MaterialTheme.colorScheme`. **`ink` and `paper` invert with the theme**, which is what makes the
-  mascot's plate work: it's drawn in `onSurface`, so it's near-black over a light app and near-white
-  over a dark one, in contrast either way. There are no accent roles — `primary` is ink, because the
-  one filled control in the product is drawn in it.
-- **`StampInks`** (`ai` / `assisted` / `human`) is the one thing that can't be a scheme role: M3 has
-  a single `error` and no success or warning counterpart, so a three-way verdict has nowhere honest
-  to sit and borrowing `error`/`tertiary`/`secondary` would be a naming lie. `AppTheme` provides it
-  off the **same `useDarkTheme` parameter** as the scheme, so the two can never disagree; reach it
-  as `MaterialTheme.stampInks`.
-- Type (`mascot/DeckardLook.kt`): a heavy, tight, upper-case sans for the stamp, plain sans for body,
-  and **monospace for the machine's readings** (word count, model version, confidence) — those are
-  data, so they're set as data. Actions are never monospace.
-- `SpeechBubbleShape` — the tailed shape worn by both the bubble and the report card, so whatever
-  Deckard is showing points back at him instead of floating beside him.
-- Everything carries a 1dp `outlineVariant` border as well as a shadow: on a dark device the card's
-  paper and the app behind it are both near-black and a shadow doesn't read, so the edge does the
-  work.
-- Launcher icon (`res/drawable-v24/ic_deckard_launcher_*`, adaptive + monochrome): the same idea as
-  the card — a page with a verdict stamped across it, on the ink ground. The app theme
-  (`Theme.Deckard`) is DayNight so the window behind a dark composition isn't white.
+- **He is drawn in code** (`Wizard.kt`), in units of his own with the point between his eyes at 0, 0, so he can
+  be any size and come up from behind any edge. A white rim goes round all of him, which is what makes him stand
+  out from whatever app he is over.
+- **`Mood` is everything on his face that can move**, so any two moods have every mood between them. The hat
+  goes with it: blue until he knows, then red for slop, amber for mixed, green for human, so that the verdict
+  can be told from across the room. Those three mean a verdict and nothing else wears them. They and the red
+  of the pencil are **drawn, not themed**, the same by day and by night.
+- **The rest is the Material scheme** (`Color.kt`, mapped in `Theme.kt`), so stock components inherit it: a card
+  is `surface`, what he says over an app is `surfaceContainerLow`, the chips on that are `surfaceContainerHigh`,
+  and the blue of his hat is `primary`. The one thing the scheme has no role for is the `Sky` behind the cards,
+  a gradient that has stars in it at night; reach it as `MaterialTheme.sky`.
+- **One typeface**, Bricolage Grotesque (a variable font in `:design`, OFL), told apart by weight and size only.
+  Compose has to be told each weight that is used, in `Type.kt`.
+- **The pencil** (`pencil/`): a `HandStroke` is a line with a shake and a pressure, always the same for the same
+  seed. `Writing` puts strokes one after another in time and knows where the tip is, so that the pencil can be
+  drawn at it. `Grain` takes out what a pencil would have missed on rough paper, which only works on a layer
+  that has nothing else on it.
+- Nothing is animated for its own sake once he is done: from then on only his eyelids move, and in between no
+  frame is drawn. On a phone that is told to do without animations he is simply there, and so are the marks.
+- The launcher icon (`res/drawable-v24/ic_deckard_launcher_*`, adaptive + monochrome) and the store's are still
+  from the look before this one: a page with a verdict stamped across it. The app theme (`Theme.Deckard`) is
+  DayNight so the window behind a dark composition isn't white.
 
 ### Copy — `app/res/values/strings.xml` + `:textresource`
 
 Every word the product says is a string resource. Nothing is a Kotlin literal, with three
-deliberate exceptions: **Pangram's own text** (`headline`, `confidence`, `prediction`,
-`analyzedText`) is server-authored and rendered verbatim; the wire tokens in `SlopVerdictMapper`
-(`"AI"`/`"Mixed"`/`"Human"`) are protocol, not copy; and glyph ornament (`"01"`, `"✓"`, `"—"`, the
-`%` after the human share, the vendor names `PANGRAM`, `Pangram` and `Claude`) is not language. What a
+deliberate exceptions: **the word Pangram has for how sure it is** (`confidence`) is server-authored and
+rendered verbatim; the wire tokens in `SlopVerdictMapper`
+(`"AI"`/`"Mixed"`/`"Human"`) are protocol, not copy; and the names `Pangram` and `Claude`
+(`AiProvider.label`) are not language. What a
 provider says about a request it turned down is passed on in its own words too, in quotation marks.
 
-The resources group by where they're said: `voice_*`, `setup_*`, `settings_*`, `keys_*`, `card_*`,
-`stamp_*`. The shutter picker's row names are `settings_shutter_*` and belong to the settings screen,
-not to Deckard — they name an effect, they are not something he says, so they never go through
-`DeckardVoice`. Nor does what the Keys screen has to say about a key: somebody is there to put something
-right, so it is in plain words.
+The resources group by where they're said: `voice_*` (his lines), `mark_*` (what he writes on a page),
+`said_*` (the rest of his bubble), `setup_*`, `settings_*`, `keys_*`, and `tap_*` for a screen reader. The
+screens speak in the first person too, because he is on all of them. What the Keys screen has to say about a
+key does not go through `DeckardVoice`: somebody is there to put something right, so it is in plain words.
 
 - **`mascot/DeckardVoice.kt`** decides *which* line each fact gets; `strings.xml` decides *what* the
   line is. The `when`s are exhaustive over the sealed types, so an unwritten line is a compile error
@@ -314,7 +299,7 @@ right, so it is in plain words.
   factories, vendored and trimmed from
   [dkmarkell/textresource](https://github.com/dkmarkell/textresource) (MIT — see
   `THIRD_PARTY_NOTICES.md`) rather than depended on, because the core is one file. Factory instances
-  are backed by private data classes so they have **value equality** — safe in `DeckardState`, which
+  are backed by private data classes so they have **value equality** — safe in anything that
   rides a `StateFlow`. A SAM instance has reference equality only.
 - It resolves against **`Resources`**, not `Context`, which is the seam Compose's own
   `stringResource()` reads. That makes the composable extension one line over `LocalResources` —
@@ -332,7 +317,10 @@ right, so it is in plain words.
 ### Screen reading — `slop/` + `accessibility/`
 
 - `slop/ScreenTextReader` is the seam (returns `slop/ScreenReadResult`), with its impls behind Hilt
-  qualifiers in `di/ScreenTextModule.kt`.
+  qualifiers in `di/ScreenTextModule.kt`. It says two things before it is done. `onScreenCaptured` is the moment
+  **he may be seen**, and not before: a reader that takes a picture of the screen (none does now, COS-455 may)
+  would have him in it. `onPostFound` is where the post is (`TextPlace`), which is known long before all of the
+  text is, so he can climb up to it while Claude and Pangram are still busy.
 - **`PickedPostScreenTextReader`** (`@PickedPostScreenText`, **in use**) works in steps, and which one
   does what is the design:
     1. `DeckardAccessibilityService` copies the nodes of the front app window (`WindowReader`), and
@@ -410,8 +398,8 @@ right, so it is in plain words.
   the ones that need no Claude also run with the unit tests there, and CI skips them.
 - A browser works out what a page says only once somebody asks, so `readWindow()` keeps asking until
   the page is no longer one big empty box, and the service empties its node cache before every read:
-  it listens to no events but those of a list it is scrolling, so nothing else would tell it that the
-  screen has changed. Gmail leaves the body of an email out until it is scrolled, and hands it over when
+  it listens to events only while it scrolls a list and while he is at a post, so nothing else would tell it
+  that the screen has changed. Gmail leaves the body of an email out until it is scrolled, and hands it over when
   asked for that view by its id.
 - **Some apps hand over nothing.** YouTube exposes the names and buttons around its comments and not
   the comments, not even in hidden nodes. No prompt can fix that; it takes a screenshot (COS-455).
@@ -466,11 +454,11 @@ right, so it is in plain words.
   (`withContext(io)`).
 - **The detector is pinned to `pangram-4`**, sent as `model` on every `POST /task`. Sending no model
   is not an error — Pangram just answers with its default, an older detector (`version` 3.3.2 against
-  pangram-4's 4.0) — so the app and the site (`blog/scripts/pangram.mjs`, which pins the same model)
+  pangram-4's 4.0, and 4.2 by now) — so the app and the site (`blog/scripts/pangram.mjs`, which pins the same model)
   would judge the same passage with two different detectors and disagree. `detect()` checks
   `GET /models` once per key before the first submission, so a key without access fails by name
   rather than with an opaque HTTP error mid-detection. `SlopDetectionContractTest`'s fixtures are
-  real pangram-4 payloads and assert `version` 4.0; `AiDetectorRepositoryTest` asserts the request
+  real pangram-4 payloads and assert `version` 4.0 or 4.2; `AiDetectorRepositoryTest` asserts the request
   carries the model at all, which is the regression nothing else would catch.
 - **A submitted check is paid for, so it is not dropped lightly.** A poll that fails in a way that may
   pass (no connection, 408, 429, 5xx) is asked again with a growing pause, up to five in a row. A
@@ -478,41 +466,37 @@ right, so it is in plain words.
   and the next check of the same text on the same key picks it up instead of submitting it again. That
   lasts as long as the process does.
 - **Seeing a verdict without spending a Pangram call** (Pangram bills ~5¢ per 100 words):
-  `./gradlew :app:installDebug -PmockVerdict=ai|assisted|human|mixed` stamps a canned verdict
+  `./gradlew :app:installDebug -PmockVerdict=ai|assisted|human|mixed` gives a canned verdict
   instead of calling out. The property lands in `BuildConfig.MOCK_VERDICT` — `off` in `defaultConfig`
   and overridden only in the **debug** build type, so a release build ignores the flag entirely.
   `AiDetectorRepository.mockedDetection` returns an *API* payload, not a domain verdict, so the real
   `SlopVerdictMapper` still derives the label and the mock can't disagree with the app. `mixed` is
-  the one that shows all three inks (a single-label verdict hides `SlopReportCard`'s composition bar
-  by design). A build with a canned verdict needs no Pangram key and never asks for one.
+  the one with parts, one of each kind (a verdict with one label has nothing to tell apart, and gets one
+  mark). A build with a canned verdict needs no Pangram key and never asks for one.
 - `slop/DetectSlopUseCase` is the **domain → UI** seam the overlay calls (never the repository
   directly): it returns a `slop/SlopCheck` (`Judged(mascot/UiSlopVerdict)` / `NotEnoughText` /
   `Failed(why)`). It gates on `MIN_WORDS_TO_DETECT` (50, in `slop/WordCount.kt`) — text below the
   threshold returns `NotEnoughText` without hitting Pangram (50 is Pangram's own floor, the same one
-  the site's `scripts/pangram.mjs` enforces) — then maps `repository.detect(text)` → `it.toUi()`. To
-  support the report card it requests a public dashboard link (`publicDashboardLink = true`) and the
-  mapper derives `version`, `wordCount`, `analyzedText`, overall `confidence` (from the longest
-  `window`), and the three-way `label`.
+  the site's `scripts/pangram.mjs` enforces) — then maps `repository.detect(text)` → `it.toUi()`. For what
+  he says about it, it requests a public dashboard link (`publicDashboardLink = true`) and the
+  mapper derives `version`, `wordCount`, overall `confidence` (from the longest `window`), and the three-way
+  `label`. The `parts` are Pangram's windows with the text and the label of each, which is what a mixture is
+  marked by.
 - **How much one check may cost is the user's to pick** (`slop/CheckLimit`, in Settings): 1,000,
   5,000 or 10,000 words, or no limit. It is there for the really big texts, not to save on everyday
   ones, so the default is 5,000, $2.50 at most and well over a long blog post (Costa, 2026-12-23).
-  `DetectSlopUseCase` sends only the start of anything longer, and `UiSlopVerdict.cutFrom` has the
-  card say how much that was of the whole. It sits in the use case so that a double tap and shared
+  `DetectSlopUseCase` sends only the start of anything longer, and `UiSlopVerdict.cutFrom` has him
+  say how much that was of the whole. It sits in the use case so that a double tap and shared
   text both go by it.
 - **The verdict is three-way, not a boolean.** `slop/SlopLabel` (`AI` / `ASSISTED` / `HUMAN`) is
   read straight off Pangram's own overall call — `prediction_short` is `AI` / `Mixed` / `Human`,
   and `Mixed` is the middle. It rides through `DomainSlopVerdict.label` → `UiSlopVerdict.label` and
-  picks the ink via `mascot/forLabel`; a response missing `prediction_short` falls back to the
-  largest of the three fractions. Collapsing this to `isAi` early was the old bug: `StampInks.assisted`
-  was unreachable and a half-written passage was stamped as wholly machine-written.
-- The verdict renders as `mascot/SlopReportCard`, shown via `DeckardState.Verdict`: a marked-up
-  document rather than a reproduction of Pangram's dashboard — the judgement lands as a **stamp**
-  (a ruled box tilted off the grid), the judged passage sits under it behind a side rule, and the
-  machine's readings run along the bottom in monospace. The stamp pairs Pangram's own `headline`
-  phrase ("Mostly Human Written", "Lightly AI-Assisted") with **the human share, always**, labelled
-  as such — the same pairing the site's Pangram badge uses (`blog/src/lib/pangram.ts`), and the
-  reason the word and the figure can't contradict each other. The three-part composition bar appears
-  only when the text is actually a mixture; under a single-label verdict the stamp already says it.
+  picks his mood, his hat, the marks and the word; a response missing `prediction_short` falls back to the
+  largest of the three fractions. Collapsing this to `isAi` early was the old bug: a half-written passage
+  was called wholly machine-written.
+- He says **the human share, always**, labelled as such — the same figure the site's Pangram badge uses
+  (`blog/src/lib/pangram.ts`). Pangram's own `headline` is not shown: next to his word it was a second opinion
+  from the same doctor.
 
 ## Testing
 
@@ -532,15 +516,13 @@ bodies.
 ## Where it stands
 
 The pivot + rename are done and the build is green (`:app:compileDebugKotlin`,
-`:app:testDebugUnitTest`, `:app:lintDebug`). End to end today: summon Deckard (a double tap on
-the edge tab) → **the screen's text** (announced with the chosen `shutter/` effect) → **rules or
-Claude find the post** → **Pangram detection** → the bubble shows the verdict as a **report card**
-(`mascot/SlopReportCard`).
+`:app:testDebugUnitTest`, `:app:lintDebug`). End to end today: a double tap on his hat → **the screen's
+text** → **rules or Claude find the post** → he climbs up behind it → **Pangram detection** → he **marks the
+post** with his pencil, and says the rest when he is tapped.
 
 Done: the API→domain→UI wiring (`AiDetectorRepository` + `DetectSlopUseCase`, base URL/auth in
-`NetworkModule`), the keys everybody brings themselves (see *Keys* above), the report-card UI, Deckard's
-look (see above), the four screenshot effects and the picker
-that chooses between them (see *The shutter* above), the settings screen the picker now lives on and the
+`NetworkModule`), the keys everybody brings themselves (see *Keys* above), the old man and his pencil (see
+*A visit* and *Deckard's look* above), the settings screen and the
 Navigation 3 back stack behind it (see *The Activity's three screens* above), and every word the app
 says now living in `strings.xml` behind `:textresource` (see *Copy* above).
 
@@ -554,8 +536,10 @@ broke `lintDebug` outright), and the per-app language plumbing (`ProdLocaleManag
 module, the `app_language`/`app_region` strings and every `values-en`/`values-en-rAU`/`values-it`
 dir, `locales_config.xml` with the manifest's `localeConfig` and `AppLocalesMetadataHolderService`,
 and the `localeFilters` — activity-lifecycle machinery reading two strings into a `StateFlow`
-nothing ever collected, in a product whose only surface is an overlay with no Activity at all), and the
-on-device model with the two readers that photographed the screen for it (see `notes/on-device-model.md`).
+nothing ever collected, in a product whose only surface is an overlay with no Activity at all), the
+on-device model with the two readers that photographed the screen for it (see `notes/on-device-model.md`), and
+the look before the old man's (COS-495): the emoji on a plate, the stamped report card, and the four screenshot
+effects with their picker.
 
 **What's left is on the board, not in this file.** See below.
 

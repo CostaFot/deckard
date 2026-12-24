@@ -1,4 +1,4 @@
-A wizard who sits on the edge of your screen and tells you whether a post was written by AI. Double tap his tab in any app. He finds the post in the middle of the screen and stamps it AI, assisted or human, with the human share and how sure he is. You can also share text to him.
+A wizard who sits on the edge of your screen and tells you whether a post was written by AI. Double tap his hat in any app. He finds the post in the middle of the screen, reads it over the top edge and marks it with a red pencil: Slop, Mixed or Human. In a mixed one he crosses out what a machine wrote and ticks what a person wrote. Tap him and he says how much of it is human. You can also share text to him.
 
 <b>What he needs</b>
 

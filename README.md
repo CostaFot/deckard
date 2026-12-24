@@ -1,11 +1,11 @@
 # deckard
 
-<!-- shot: two real swipe reads composited on the wave gradient — a machine-written post on the left, the 2019 retrofit-review post on the right, both judged by pangram-4 -->
+<!-- shot: two real reads in Chrome, emulator on API 37, composited on the wave gradient — a machine-written post on the left, the start of the 2019 retrofit-review post on the right with him tapped, both judged by pangram-4 -->
 <img src="assets/hero.png" width="900" alt="One of these was written by a person. You don't see that often.">
 
 An Android app that judges whether what is on your screen was written by a machine. A wizard sits
-in an overlay above every other app; summon him and he reads the current screen and stamps a
-verdict on it.
+in an overlay above every other app; summon him and he reads the current screen and goes over it with
+a red pencil.
 
 Android 11+. Not on Play, so you build it yourself.
 
@@ -25,7 +25,7 @@ each goes only to the service it is for.
 Two permissions, both granted from the setup screen: draw over other apps, and the accessibility
 service that does the reading. He will not start without those either.
 
-<!-- shot: MainActivity with both permissions granted and a Pangram key in, emulator on API 37, cropped below the summoning section -->
+<!-- shot: MainActivity with both permissions granted and a Pangram key in, before Start Deckard, emulator on API 37, cropped below the card -->
 <img src="assets/screenshots/setup.png" width="340" alt="what he needs before he will get out of bed">
 
 ## Install
@@ -34,10 +34,10 @@ service that does the reading. He will not start without those either.
 ./gradlew :app:installDebug
 ```
 
-Open the app, work through the setup screen, then hit Start Deckard. A thin tab appears on the left
+Open the app, work through the setup screen, then hit Start Deckard. His hat appears on the left
 edge and stays there.
 
-Pangram bills about 5¢ per 100 words, so for poking around there is a flag that stamps a canned
+Pangram bills about 5¢ per 100 words, so for poking around there is a flag that gives a canned
 verdict instead of calling out. It needs no Pangram key either:
 
 ```bash
@@ -48,16 +48,18 @@ verdict instead of calling out. It needs no Pangram key either:
 
 | Do | He |
 |---|---|
-| Double tap the left-edge tab | finds the post in the middle of the screen and judges it, all of it, even when the feed cuts it short or it goes on past the edges of the screen |
+| Double tap his hat | finds the post in the middle of the screen and judges it, all of it, even when the feed cuts it short or it goes on past the edges of the screen |
 | Share text to Deckard from any app | judges what you shared |
-| Tap the X | sends him away |
+| Tap him, or the word he wrote | says how much of it a person wrote and how sure Pangram is, with a link to the full analysis |
+| Scroll, or tap **Off you go** | leaves, and takes his marks with him |
 
-The verdict is three ways rather than two: **AI**, **assisted** or **human**, with the human share,
-the word count and how sure Pangram is. Assisted is the one worth having — a paragraph someone
-wrote and a model tidied up is neither of the other two, and calling it either is a lie.
+The verdict is three ways rather than two: **Slop**, **Mixed** or **Human**. Mixed is the one worth
+having — a paragraph someone wrote and a model tidied up is neither of the other two, and calling it
+either is a lie. He crosses out the part a machine wrote, ticks the part a person wrote, and puts a wavy
+line next to what they wrote together.
 
-<!-- shot: a swipe read of a page that is half hand-written and half generated, which is what puts the third ink and the composition bar on the card -->
-<img src="assets/screenshots/verdict-assisted.png" width="420" alt="Someone started this. Something else finished it.">
+<!-- shot: a real read of a page whose first paragraph is hand-written and the other two generated, in Chrome, emulator on API 37, judged by pangram-4 -->
+<img src="assets/screenshots/verdict-mixed.png" width="340" alt="Someone started this. Something else finished it.">
 
 ## What leaves the phone
 
@@ -66,7 +68,7 @@ Nothing, until you ask. Then:
 - The text on the screen goes to Claude, which says which of it is the post. Of an email it gets the
   part past the edges of the screen as well. A long piece is cut down to how it starts and ends.
 - The whole post goes to Pangram. Pangram makes a page of every check, and anyone with the link can open
-  it. **View full analysis** on the card takes you there.
+  it. Tap him and then **Full analysis**, and it takes you there.
 
 What you are typing is never read, and neither are passwords. He talks to nobody else.
 
@@ -78,6 +80,9 @@ from those three goes to Claude, and he answers a second sooner. Any other app n
 Under 50 words he will not guess. That is Pangram's own floor.
 
 He judges the post in the middle of the screen, so scroll the one you are asking about there.
+
+Chrome does not say where its lines are. He works it out from the size of the paragraph, so in a mixed
+post there a mark can be a line off.
 
 A long post on Reddit he has to scroll through, and he puts it back where it was. That takes a few
 seconds, and before Android 14 you can watch him do it. From Android 14 on he lays a picture of the app
