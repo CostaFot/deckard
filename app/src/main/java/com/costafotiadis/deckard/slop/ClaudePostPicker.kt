@@ -38,7 +38,7 @@ class ClaudePostPicker @Inject constructor(
 
     override suspend fun findExtras(pieces: List<String>): Result<Throwable, Set<Int>> = questions.findExtras(pieces, ::ask)
 
-    internal suspend fun ask(question: PostQuestion): String {
+    private suspend fun ask(question: PostQuestion): String {
         val key = apiKeyStore.keyFor(AiProvider.Claude) ?: throw NoApiKeyException()
         val message = anthropicService.createMessage(
             key.value,

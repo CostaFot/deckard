@@ -64,7 +64,7 @@ internal class ScreenInFront(private val service: DeckardAccessibilityService, p
     /** Whether a list or a page with the [area] in it has scrolled. One that does not say how far may not have moved at all. */
     private fun AccessibilityEvent.hasScrolled(area: ScreenBox?): Boolean {
         val hasMoved = eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED && (scrollDeltaX !in NOT_SAID..0 || scrollDeltaY !in NOT_SAID..0)
-        return hasMoved && windowId == window.id && source?.box()?.hasMiddleOf(area ?: window.middle) == true
+        return hasMoved && windowId == window.id && source?.box()?.hasMiddleOf(area ?: window.aroundMiddle) == true
     }
 
     /** Whether the window is still the one being used, with nothing new over the [area] in it but Deckard. */
@@ -72,7 +72,7 @@ internal class ScreenInFront(private val service: DeckardAccessibilityService, p
         val windows = service.windows
         val own = windows.firstOrNull { it.id == window.id } ?: return false
         val others = windows.filter { it.id != own.id && it.type != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }
-        return others.none { it.isFocused || it.layer > own.layer && it.id !in windowsAtFirst && it.box().hasMiddleOf(area ?: window.middle) }
+        return others.none { it.isFocused || it.layer > own.layer && it.id !in windowsAtFirst && it.box().hasMiddleOf(area ?: window.aroundMiddle) }
     }
 
     /**
@@ -81,7 +81,7 @@ internal class ScreenInFront(private val service: DeckardAccessibilityService, p
      * same text in the same places.
      */
     private fun isInPlace(area: ScreenBox?): Boolean {
-        val around = area ?: window.middle
+        val around = area ?: window.aroundMiddle
         if (around != near) {
             near = around
             known = window.texts.on(around).sortedByDescending { it.text.length }.take(FEW)

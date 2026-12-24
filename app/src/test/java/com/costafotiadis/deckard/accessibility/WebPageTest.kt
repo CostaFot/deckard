@@ -514,6 +514,15 @@ class WebPageTest {
     }
 
     @Test
+    fun `keeps to the text somebody points at when the pieces turn out to be of two`() {
+        val page = browser(comment("jane", "First", words = 20), comment("john", "Second", words = 200), scrolledTo = "First")
+        val onScreen = page.startingWith("First", "Second")
+        val pointed = page.nodes.copy(middle = ScreenPoint(WIDTH / 2, onScreen.first().top + 10))
+
+        assertEquals(listOf("First"), WebPage(pointed).wholeText(onScreen, isAlone = false).starts())
+    }
+
+    @Test
     fun `there is nothing to go on with when the text is not on the page`() {
         val page = browser(prose("First"), scrolledTo = "First")
 

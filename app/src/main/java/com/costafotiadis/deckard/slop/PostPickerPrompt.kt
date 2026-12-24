@@ -120,7 +120,7 @@ internal object PostPickerPrompt {
      * web pages do not, so there an answer that names some is taken for a slip. So is a piece it names both as
      * text and as part of a notice, and one that is only a button.
      */
-    internal fun texts(answer: ApiScreenAnswer, screen: ScreenText): List<List<ScreenTextItem>> {
+    private fun texts(answer: ApiScreenAnswer, screen: ScreenText): List<List<ScreenTextItem>> {
         val whole = screen.items.indices.filter { screen.items[it].isWhole }.map { it + 1 }
         val inPage = screen.items.indices.filter { screen.items[it].inPage }.map { it + 1 }
         val labelled = answer.labelled.associateBy { it.piece } - whole - inPage

@@ -1,5 +1,11 @@
 package com.costafotiadis.deckard.accessibility
 
+import kotlinx.serialization.Serializable
+
+/** A point on the screen, in pixels. */
+@Serializable
+data class ScreenPoint(val x: Int, val y: Int)
+
 /** A box on the screen, in pixels. */
 data class ScreenBox(val left: Int, val top: Int, val right: Int, val bottom: Int) {
 

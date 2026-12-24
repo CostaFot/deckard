@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.res.stringResource
@@ -23,26 +24,20 @@ import kotlinx.coroutines.delay
 
 /**
  * His hat, which waits at the left edge of the screen in a small window of its own. A **double tap** on it
- * calls him ([onCalled]), with a haptic tick.
+ * calls him ([onCalled]), with a haptic tick. **Holding** it ([onHeld]) opens a page to show him on which text is meant, and
+ * the finger that holds it can go on and do that without being lifted.
  *
- * The gesture is on the hat and not on the post because Android gives an overlay no way to notice a
+ * The gestures are on the hat and not on the post because Android gives an overlay no way to notice a
  * tap in the app beneath without also taking it away from that app. The hat does not claim its patch
- * of the edge from the system back gesture: a tap never moves, so gesture navigation has nothing to
- * take, and a swipe across the hat is the app's back gesture like anywhere else on the edge.
+ * of the edge from the system back gesture: a tap never moves, and what moves after it was held for as long as
+ * a long press takes is no longer that gesture. A swipe across the hat is, like anywhere else on the edge.
  */
 @SuppressLint("ViewConstructor")
 internal class HatView(
     context: Context,
     private val onCalled: () -> Unit,
-    private val onHeld: () -> Unit,
-    private val onDrawn: (Float, Float) -> Unit,
-    private val onLifted: (Boolean) -> Unit,
+    private val onHeld: () -> CircleOnScreen?,
 ) : AbstractComposeView(context) {
-
-    private fun drawn(x: Float, y: Float) {
-        val at = IntArray(2).also(::getLocationOnScreen)
-        onDrawn(at[0] + x, at[1] + y)
-    }
 
     /** Whether he has it on. Then there is nothing here to see, and nothing that takes a touch from an app. */
     var isWorn by mutableStateOf(false)
@@ -74,17 +69,25 @@ internal class HatView(
                     )
                 }
                 .pointerInput(Unit) {
+                    var circle: CircleOnScreen? = null
                     detectDragGesturesAfterLongPress(
                         onDragStart = {
                             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                            onHeld()
-                            drawn(it.x, it.y)
+                            circle = onHeld()?.apply { holdHat(onScreen(it)) }
                         },
-                        onDragEnd = { onLifted(true) },
-                        onDragCancel = { onLifted(false) },
-                    ) { change, _ -> drawn(change.position.x, change.position.y) }
+                        onDragEnd = { circle?.letGo(isCutShort = false) },
+                        onDragCancel = { circle?.letGo(isCutShort = true) },
+                    ) { change, _ ->
+                        change.historical.forEach { circle?.goOnTo(onScreen(it.position)) }
+                        circle?.goOnTo(onScreen(change.position))
+                    }
                 },
         )
+    }
+
+    private fun onScreen(at: Offset): Offset {
+        val corner = IntArray(2).also(::getLocationOnScreen)
+        return at + Offset(corner[0].toFloat(), corner[1].toFloat())
     }
 
     private companion object {

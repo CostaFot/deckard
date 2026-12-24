@@ -9,6 +9,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.dp
 
 /** His hat, sticking in from the left edge on its side. It is gone while he [isOut], because then he wears it. */
@@ -26,6 +28,10 @@ internal fun HatTab(isOut: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-internal val HAT_TAB_WIDTH = 40.dp
-internal val HAT_TAB_HEIGHT = 148.dp
+/** Where on the [page] it is. [u] is how many pixels a dp is. */
+internal fun hatArea(page: Rect, u: Float): Rect =
+    Rect(Offset(page.left, page.center.y - HAT_TAB_HEIGHT.value * u / 2f), Size(HAT_TAB_WIDTH.value * u, HAT_TAB_HEIGHT.value * u))
+
+private val HAT_TAB_WIDTH = 40.dp
+private val HAT_TAB_HEIGHT = 148.dp
 private const val HAT_UNIT = 0.62f

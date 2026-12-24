@@ -13,6 +13,7 @@
 #   scripts/deckard grant                               re-grant and wait for the bind
 #   scripts/deckard start | stop                        the overlay service, via the setup screen
 #   scripts/deckard summon                              double tap his hat: judge the post on screen
+#   scripts/deckard circle <x> <y>                      hold his hat, then tap there: judge that text
 #   scripts/deckard read [file.json]                    save the text he would read off this screen
 #   scripts/deckard mode [rules|claude]                 how he finds the text in the apps he knows
 #   scripts/deckard limit [1000|5000|10000|none]        the most words of one text he checks
@@ -229,6 +230,23 @@ cmd_summon() {
     # One shell, or the gap is too long for a double tap; and a pause, or it can be
     # under the 40 ms that Compose takes for a bounce of the same tap.
     adb shell "input tap $x $y; sleep 0.05; input tap $x $y"
+    await_verdict
+}
+
+# Only the tap can be done from here: a drag sent like this counts as the back gesture.
+cmd_circle() {
+    require_device
+    [[ ${1:-} =~ ^[0-9]+$ && ${2:-} =~ ^[0-9]+$ ]] || die "circle takes two numbers: where the text is, in pixels"
+    running || die "the overlay is not running; scripts/deckard start"
+    local x y
+    cmd_dismiss
+    read -r x y < <(hat_xy)
+    judgments_before=$(judgments)
+    adb shell "input swipe $x $y $x $y 700; sleep 0.4; input tap $1 $2"
+    await_verdict
+}
+
+await_verdict() {
     wait_for 90 "a verdict (is the accessibility service bound? has he got a key for Claude or another AI, in an app without rules?)" judged
     adb shell sleep 4 >/dev/null   # let him write it down before anyone screenshots it
     adb logcat -d | grep 'slop: judging' | tail -1 | sed 's/.*D //'
@@ -294,6 +312,7 @@ case ${1:-} in
     start)   cmd_start ;;
     stop)    cmd_stop ;;
     summon)  cmd_summon ;;
+    circle)  shift; cmd_circle "$@" ;;
     read)    shift; cmd_read "$@" ;;
     mode)    shift; cmd_mode "$@" ;;
     limit)   shift; cmd_limit "$@" ;;

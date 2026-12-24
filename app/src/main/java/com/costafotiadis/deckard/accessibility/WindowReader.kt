@@ -19,11 +19,9 @@ internal class WindowReader(private val root: AccessibilityNodeInfo, private val
     private val app = root.packageName?.toString().orEmpty()
     private var count = 0
 
-    /** What the text that is meant is around. */
+    /** Where the text is that is meant. That is the middle of the screen, until somebody points at another one. */
     @Volatile
-    var aim = ScreenBox(width / 2, height / 2, width / 2, height / 2)
-    private val aimX get() = (aim.left + aim.right) / 2
-    val aimY get() = (aim.top + aim.bottom) / 2
+    var middle = ScreenPoint(width / 2, height / 2)
     private val top = copy(root, place = 0, parent = null)
 
     init {
@@ -32,7 +30,7 @@ internal class WindowReader(private val root: AccessibilityNodeInfo, private val
     }
 
     /** Everything read so far. */
-    val nodes: ScreenNodes get() = ScreenNodes(app, width, height, live().map { it.copy }, aimX, aimY)
+    val nodes: ScreenNodes get() = ScreenNodes(app, width, height, live().map { it.copy }, middle)
 
     /** The live node that [nodes] has a copy of at this [index]. */
     fun nodeAt(index: Int): AccessibilityNodeInfo = live()[index].info
@@ -43,8 +41,8 @@ internal class WindowReader(private val root: AccessibilityNodeInfo, private val
     /** The window on the screen that this is, by its id. */
     val id: Int = root.windowId
 
-    /** Around the middle of the screen, which is where the text is that is meant. */
-    val middle get() = ScreenBox(0, aimY - height / 6, width, aimY + height / 6)
+    /** The third of the screen around the [middle], for as long as nobody knows where the text is. */
+    val aroundMiddle: ScreenBox get() = ScreenBox(0, middle.y - height / 6, width, middle.y + height / 6)
 
     /** Everything on the screen that says something, in reading order. Nothing is added here when more is read. */
     val texts: List<LiveText> = live().filter { it.copy.readable && !it.copy.beyond }
@@ -102,7 +100,7 @@ internal class WindowReader(private val root: AccessibilityNodeInfo, private val
     }
 
     /**
-     * Reads the rest of the page in front, starting from the text in the middle of the screen: first what
+     * Reads the rest of the page in front, starting from the text in the [middle]: first what
      * is in the same box, nearest first, then what is around that box, and so on. The rest of a text is
      * close to the part on the screen, and a page can take a quarter of a minute to read, so this stops when
      * there is nothing left, when [isEnough] says so, or after [READ_ON_MILLIS]. Menus, tables and the like
@@ -147,10 +145,10 @@ internal class WindowReader(private val root: AccessibilityNodeInfo, private val
      */
     private fun LiveNode.at(place: Int): LiveNode? = inside[place] ?: info.childWithAllInside(place)?.let { copy(it, place, parent = this, isLate = true) }
 
-    /** The text on the screen nearest to the middle of it, out of those that are part of a page. */
+    /** The text on the screen nearest to the [middle], out of those that are part of a page. */
     private fun middleOfPage(): LiveNode? = live().zip(nodes.cutShort().nodes)
         .filter { (node, seen) -> node.inPage && !seen.beyond && seen.readable && seen.bottom > seen.top && seen.longerText() != null }
-        .minByOrNull { (_, seen) -> maxOf(seen.top - aimY, aimY - seen.bottom, 0) }?.first
+        .minByOrNull { (_, seen) -> maxOf(seen.top - middle.y, middle.y - seen.bottom, 0) }?.first
 
     private fun copy(info: AccessibilityNodeInfo, place: Int, parent: LiveNode?, isLate: Boolean = false): LiveNode {
         count++

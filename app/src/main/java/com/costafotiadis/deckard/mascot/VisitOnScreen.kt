@@ -80,6 +80,7 @@ internal class VisitOnScreen(
 
     /** The text is at this [place]. */
     fun found(place: TextPlace) {
+        comeOut()
         val post = place.on(page, u)
         if (hasMoved || post == null || !windows.isTrusted) return
         this.place = place

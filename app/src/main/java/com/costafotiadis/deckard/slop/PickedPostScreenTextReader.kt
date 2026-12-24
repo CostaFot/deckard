@@ -5,7 +5,7 @@ import com.costafotiadis.deckard.accessibility.PageText
 import com.costafotiadis.deckard.accessibility.PostReader
 import com.costafotiadis.deckard.accessibility.ReadScreen
 import com.costafotiadis.deckard.accessibility.RulesPost
-import com.costafotiadis.deckard.accessibility.ScreenBox
+import com.costafotiadis.deckard.accessibility.ScreenPoint
 import com.costafotiadis.deckard.accessibility.ScreenText
 import com.costafotiadis.deckard.accessibility.ScreenTextCapturer
 import com.costafotiadis.deckard.accessibility.TextPlace
@@ -37,20 +37,20 @@ class PickedPostScreenTextReader @Inject constructor(
     private val findModeStore: FindModeStore,
 ) : ScreenTextReader {
 
-    override suspend fun read(aim: Deferred<ScreenBox>?, onPostFound: (TextPlace) -> Unit, onScreenCaptured: (ReadScreen?) -> Unit): ScreenReadResult {
+    override suspend fun read(aim: Deferred<ScreenPoint>?, onPostFound: (TextPlace) -> Unit, onScreenCaptured: (ReadScreen?) -> Unit): ScreenReadResult {
         if (!screenTextCapturer.isAvailable) {
             return ScreenReadResult.Unavailable(ScreenReadFailure.NoAccessibilityService)
         }
-        val asked = screenTextCapturer.capture(aim)
-        val screen = if (asked?.hasRules == true) asked.aimed?.invoke() ?: asked else asked
-        if (aim == null || asked?.hasRules == true) onScreenCaptured(screen?.screen)
+        val captured = screenTextCapturer.capture(aim)
+        onScreenCaptured(captured?.screen)
+        val screen = if (captured?.hasRules == true) captured.aimed?.read() ?: captured else captured
         val post = screen?.post
         post?.place?.takeUnless { screen.isLongInSight && screen.long != null }?.let(onPostFound)
         return when {
             screen == null || screen.items.isEmpty() -> ScreenReadResult.Unavailable(ScreenReadFailure.NoTextFound)
             post != null -> found(screen.long?.let { longPost(post, it) } ?: cleanedUp(wholeOf(post, screen)))
             screen.hasRules && isRulesOnly -> ScreenReadResult.Unavailable(ScreenReadFailure.NoPostFound)
-            postPicker.isReady -> picked(screen, onPostFound, onScreenCaptured)
+            postPicker.isReady -> picked(screen, onPostFound)
             else -> ScreenReadResult.Unavailable(ScreenReadFailure.PickerFailed(postPicker.finder, ServiceFailure.NoKey))
         }
     }
@@ -61,17 +61,17 @@ class PickedPostScreenTextReader @Inject constructor(
      * The text the picker names, and on a web page the rest of it ([WebPage]). The page is read while the
      * picker thinks. Only for a text that is alone on the screen is the end of that worth waiting for, since
      * a comment or a review is short enough to have been read by then. On a page with many texts the picker can
-     * name several, and only one of them is judged, so where that is waits for the page as well.
+     * name several, and only one of them is judged, so where that is waits for the page as well. When somebody is
+     * still pointing at the text the picker is asked all the same, but where to read the page from has to wait for them.
      */
-    private suspend fun picked(screen: ScreenText, onPostFound: (TextPlace) -> Unit, onScreenCaptured: (ReadScreen?) -> Unit): ScreenReadResult = coroutineScope {
+    private suspend fun picked(screen: ScreenText, onPostFound: (TextPlace) -> Unit): ScreenReadResult = coroutineScope {
         val hasEnough = AtomicBoolean()
         val finder = postPicker.finder
-        val aimed = async { screen.aimed?.invoke()?.also { onScreenCaptured(it.screen) } ?: screen }
-        val page = async { aimed.await().rest?.read(isEnough = hasEnough::get) }
+        val page = async { (screen.aimed?.read() ?: screen).rest?.read(isEnough = hasEnough::get) }
         val (picked, took) = measureTimedValue { postPicker.pick(screen) }
         picked.fold(
             ifError = {
-                hasEnough.set(true)
+                page.cancel()
                 logDebug { "picker failed after $took: $it" }
                 ScreenReadResult.Unavailable(ScreenReadFailure.PickerFailed(finder, it.toServiceFailure()))
             },

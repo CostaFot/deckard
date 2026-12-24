@@ -78,6 +78,21 @@ class ClaudePostPickerTest {
     }
 
     @Test
+    fun `asks before somebody has pointed at a text, and goes by what they pointed at after that`() = runTest {
+        val order = mutableListOf<String>()
+        coEvery { service.createMessage(any(), any()) } answers {
+            order += "asked"
+            answer("""{"screen":"list","notice":[],"pieces":[1,2],"labelled":[]}""")
+        }
+        val pointed = screen.copy(middle = 5)
+
+        val picked = picker.pick(screen.copy(aimed = { pointed.also { order += "pointed" } })).value()
+
+        assertEquals("Like", picked?.text)
+        assertEquals(listOf("asked", "pointed"), order)
+    }
+
+    @Test
     fun `says which pieces of a post are not its text, counting from zero`() = runTest {
         coEvery { service.createMessage(any(), any()) } returns answer("""{"extras":[3,1,1]}""")
 

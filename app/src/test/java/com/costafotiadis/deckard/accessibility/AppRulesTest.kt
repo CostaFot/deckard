@@ -401,6 +401,14 @@ class AppRulesTest {
     }
 
     @Test
+    fun `what somebody points at counts, and not the middle of the screen`() {
+        val screen = screen(list(), row(300, 900), words("Above. $LONG", 300, 900), row(920, 1500), words("In the middle. $LONG", 920, 1500), app = REDDIT)
+
+        assertEquals("In the middle. $LONG", screenText(screen).post?.text)
+        assertEquals("Above. $LONG", screenText(screen.copy(middle = ScreenPoint(WIDTH / 2, 600))).post?.text)
+    }
+
+    @Test
     fun `there is no post without rules for the app or when its screen looks different`() {
         val feed = arrayOf(list(), row(300, 2300), words("Somebody wrote this and it is long enough", 300, 2300))
 

@@ -3,11 +3,13 @@
 
     scripts/check-picker                                    Claude, three times about each screen
     scripts/check-picker 1                                  the same, once
+    scripts/check-picker 0 --pointing                       Claude, once, and then somebody points at each text
     scripts/check-picker --address api.openai.com --model <name> --key-from OPENAI_API_KEY
     scripts/check-picker --address localhost:11434 --model <name> --at-once 1
 
 Any AI that takes questions the way OpenAI does will do, and the address is what the app takes for one. It is
 tried out on the test screen first, like in the app, and one that fails there is not asked any further.
+With --pointing what is scored is whether a text is found by its top, its middle and its end.
 --key-from is the name a key has in local.properties, so that no key ends up in a command. A computer that
 answers one question at a time wants --at-once 1. Every kind of screen has to come out right nine times in ten.
 
@@ -29,9 +31,12 @@ def main():
     parser.add_argument('--model')
     parser.add_argument('--key-from', metavar='NAME')
     parser.add_argument('--at-once', type=int)
+    parser.add_argument('--pointing', action='store_true')
     asked = parser.parse_args()
     if bool(asked.address) != bool(asked.model):
         parser.error('another AI takes both --address and --model')
+    if asked.pointing and asked.address:
+        parser.error('--pointing is only for Claude')
     if asked.key_from and not asked.address:
         parser.error('--key-from is the key for --address')
 
@@ -46,8 +51,10 @@ def main():
 
     env = dict(os.environ, SAVED_SCREENS=str(screens), ASK_TIMES=str(asked.times))
     env.setdefault('ANDROID_HOME', settings['sdk.dir'])
-    for name in ('ASK_ADDRESS', 'ASK_MODEL', 'ASK_KEY', 'ASK_AT_ONCE'):
+    for name in ('ASK_ADDRESS', 'ASK_MODEL', 'ASK_KEY', 'ASK_AT_ONCE', 'ASK_AIMS'):
         env.pop(name, None)
+    if asked.pointing:
+        env['ASK_AIMS'] = '1'
     if asked.at_once:
         env['ASK_AT_ONCE'] = str(asked.at_once)
     if asked.address:

@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
@@ -13,7 +14,10 @@ import androidx.compose.ui.unit.Constraints
 import com.costafotiadis.deckard.slop.ScreenReadFailure
 import com.costafotiadis.deckard.slop.SlopLabel
 import com.costafotiadis.design.theme.AppTheme
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 private const val SCREEN = "spec:width=${SCREEN_WIDTH}dp,height=${SCREEN_HEIGHT}dp,dpi=420"
 
@@ -180,3 +184,36 @@ private fun SharedText() = Scene(FakePosts.person, at = 9_000f) {
 @Preview(device = SCREEN)
 @Composable
 private fun SharedTextWaiting() = Scene(FakePosts.person, at = 1_500f, dark = true) { Visit(startedAt = 0, how = ReadMethod.SharedText) }
+
+/** The page he hands over when his hat is held, with this line drawn on it by a finger that is still there. */
+@Composable
+private fun Circling(dark: Boolean = false, line: List<Offset>) = AppTheme(dark) {
+    OverFakePage(FakePosts.machine, 210f, dark, 92f) { _, screen ->
+        val u = LocalDensity.current.density
+        val drawn = remember {
+            DrawnLine(u).apply {
+                begin(line.first() * u, isFromHat = true)
+                line.forEach { goOnTo(it * u) }
+            }
+        }
+        Box(Modifier.align(Alignment.CenterStart)) { HatTab(isOut = false) }
+        CirclePage(drawn, screen, barAtTop = 34f * u, isOver = false, onEnd = {}, onGone = {})
+    }
+}
+
+@Preview(device = SCREEN)
+@Composable
+private fun HoldingHisHat() = Circling(line = listOf(Offset(20f, SCREEN_HEIGHT / 2f)))
+
+@Preview(device = SCREEN)
+@Composable
+private fun DrawingACircle() = Circling(line = circleFromHisHat)
+
+@Preview(device = SCREEN)
+@Composable
+private fun DrawingACircleAtNight() = Circling(dark = true, line = circleFromHisHat)
+
+private val circleFromHisHat = listOf(Offset(20f, SCREEN_HEIGHT / 2f)) + List(40) { i ->
+    val angle = PI.toFloat() + i / 39f * 2.05f * PI.toFloat()
+    Offset(SCREEN_WIDTH / 2f + cos(angle) * SCREEN_WIDTH * 0.44f, 370f + sin(angle) * (110f + i * 0.4f))
+}

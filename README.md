@@ -49,6 +49,7 @@ verdict instead of calling out. It needs no Pangram key either:
 | Do | He |
 |---|---|
 | Double tap his hat | finds the post in the middle of the screen and judges it, all of it, even when the feed cuts it short or it goes on past the edges of the screen |
+| Hold his hat, then circle a text or just tap it | judges that one instead. All of it, not only the words inside the circle. You can draw without lifting your finger from the hat |
 | Share text to Deckard from any app | judges what you shared |
 | Tap him, or the word he wrote | says how much of it a person wrote and how sure Pangram is, with a link to the full analysis |
 | Scroll, or tap **Off you go** | leaves, and takes his marks with him |
@@ -103,7 +104,8 @@ its place, either way.
 
 Under 50 words he will not guess. That is Pangram's own floor.
 
-He judges the post in the middle of the screen, so scroll the one you are asking about there.
+A double tap is about the post in the middle of the screen. For any other one, scroll it there, or hold his
+hat and circle it. Going back or tapping the hat again calls that off.
 
 Chrome does not say where its lines are. He works it out from the size of the paragraph, so in a mixed
 post there a mark can be a line off.

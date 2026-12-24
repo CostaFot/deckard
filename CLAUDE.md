@@ -70,7 +70,7 @@ what fails when one is missing.
 **`scripts/deckard` drives the debug build on a connected device** and is the fast way to see a
 change working: `install [ai|assisted|human|mixed]` (build, install, re-grant, wait for the
 accessibility service to bind), `grant`, `start` / `stop` / `dismiss`, `summon` (a double tap on
-his hat), `read [file.json]` (save the text he would read off this screen), `mode [rules|claude]` (how
+his hat), `circle <x> <y>` (hold his hat, then tap there), `read [file.json]` (save the text he would read off this screen), `mode [rules|claude]` (how
 he finds the text — see *Screen reading* below), `limit [1000|5000|10000|none]` (the most of one text
 he checks — see *Slop detection* below), `shot`, `log`. It is *On a device* below,
 automated — including both traps that make the accessibility setting silently revert, and the rebind
@@ -80,7 +80,7 @@ of seconds.
 To use it after install, open the app and work through `MainActivity`'s setup screen: enable the
 accessibility service (it reads the screen's text), grant draw-over-apps, add a Pangram key, then start
 Deckard. A **double tap** on his hat at the left edge calls him, and he judges the post in the middle of
-the screen.
+the screen. Holding it lets you circle another one.
 
 **The keys are the user's own**, pasted in on the Keys screen (see *Keys* below). Pangram's is needed to
 start him at all. Claude's, or another AI in its place, is needed in every app he has no rules for, and
@@ -160,18 +160,45 @@ apksigner sign --alignment-preserved true --v1-signing-enabled false --ks <keyst
   `LifecycleOwner` + `ViewModelStoreOwner` + `SavedStateRegistryOwner` itself, drives its own
   `LifecycleRegistry` to RESUMED, and sets the view-tree owners directly on each overlay view — all
   required for Compose to compose and recompose.
-- His hat carries **one gesture**: a **double tap** (with a haptic tick) calls him through `summon()` →
-  `readScreenAndJudge()`. It is on the hat and not on the post because Android gives an overlay no way to
+- His hat carries **two gestures**, each with a haptic tick. A **double tap** calls him through `summon()` →
+  `readScreenAndJudge()`, and **holding** it opens a page to circle a text on (see *The circle* below). They are
+  on the hat and not on the post because Android gives an overlay no way to
   notice a tap in the app beneath without taking it away from that app. It declares no
-  `setSystemGestureExclusionRects`: a tap never moves, so the back gesture has nothing to take, and a swipe
-  on the hat is the app's back gesture like anywhere else on the edge. While he wears it, the window is
-  invisible and takes no touches.
+  `setSystemGestureExclusionRects`: a tap never moves, what moves after a long press is no longer the back
+  gesture, and a swipe on the hat is the app's back gesture like anywhere else on the edge. While he wears it,
+  the window is invisible and takes no touches.
 - Requires the draw-over-apps permission (checked in `onCreate`) and the accessibility service (for the
   text, and for the windows of a visit). Started/stopped from `MainActivity`'s setup screen.
 
+### The circle — `mascot/CircleOnScreen.kt`
+
+Holding his hat is for a text that is not in the middle of the screen (COS-456). The screen goes darker, and the
+finger can go on from the hat in one stroke, or be lifted and then draw a circle or tap.
+
+- **It only aims.** What comes out of it is one point (`whatIsMeant` in `DrawnLine.kt`), and that takes the place of
+  the middle of the screen everywhere: `ScreenNodes.middle`, `ScreenText.middle`, `WindowReader.middle`. All of
+  the text at that point is judged and not just the words inside the line. Finding the text by what lies inside
+  the circle, without asking anybody, was tried on the saved screens and was wrong in a quarter of the loose
+  or sloppy ones.
+- **Reading does not wait for the drawing.** The screen is read and Claude is asked as soon as the hat is held, since
+  neither depends on where the text is. `ScreenText.aimed` is what waits. In an app with rules there is nothing
+  to ask first, so there it waits before looking for the post. When nobody can find any text, the page goes and he says why.
+- **The page takes every touch, so there has to be a way out**: going back, tapping his hat, 15 s of nothing, and
+  the app underneath going away, which is what Home does (`readScreenAndJudge` watches for that). It closes with
+  the visit it belongs to, however that ends.
+- **The back gesture is the trap.** A stroke that begins at the left or right edge goes to Android, and
+  exclusion rects only help on 200 dp of each edge. So once the finger is up the window takes the focus: then
+  going back closes the page, where before it left the app with the text in it. It must not take it any
+  sooner, because the app to read is the one that has the focus.
+- **Trying it**: `scripts/deckard circle <x> <y>` holds his hat and taps there. To draw, send touches through the
+  emulator's console (`event mouse x y 0 1`): `adb shell input motionevent` gives every move a new start time, and
+  Android takes a drag after a hold for the back gesture. The saved screens are scored by
+  `scripts/check-picker 0 --pointing`: on 2026-12-24 pointing at the top, the middle and the end of each
+  text found it all but 4 times.
+
 ### A visit — `mascot/` + `pencil/`
 
-From the double tap until he has gone. He leans in from the edge, climbs up behind the post and reads it over
+From the double tap or the circle until he has gone. He leans in from the edge, climbs up behind the post and reads it over
 the top edge, and the pencil follows the lines until the verdict is there. Then he writes it on the post.
 
 - **`Visit` is all there is to know about one**: what has happened so far (found, lost, answered, opened,
@@ -582,7 +609,7 @@ bodies.
 ## Where it stands
 
 The pivot + rename are done and the build is green (`:app:compileDebugKotlin`,
-`:app:testDebugUnitTest`, `:app:lintDebug`). End to end today: a double tap on his hat → **the screen's
+`:app:testDebugUnitTest`, `:app:lintDebug`). End to end today: a double tap on his hat, or a circle round a text → **the screen's
 text** → **rules, Claude or another AI find the post** → he climbs up behind it → **Pangram detection** → he **marks the
 post** with his pencil, and says the rest when he is tapped.
 

@@ -162,15 +162,16 @@ class DeckardAccessibilityService : AccessibilityService() {
 
     /**
      * Copy the text out of the app window in front, or null when there isn't one to read. What was scrolled for
-     * the last one has to be back where it was first.
+     * the last one has to be back where it was first. With an [aim] that is only taken later, what there is so far is
+     * handed over at once.
      */
-    private suspend fun captureScreenText(aim: Deferred<ScreenBox>?): ScreenText? = withContext(Dispatchers.Default) {
+    private suspend fun captureScreenText(aim: Deferred<ScreenPoint>?): ScreenText? = withContext(Dispatchers.Default) {
         awaitBack()
         val window = readWindow() ?: return@withContext null
         val screen = textOf(window)
         if (aim == null) return@withContext screen
         val aimed = scope.async(Dispatchers.Default) {
-            window.aim = aim.await()
+            window.middle = aim.await()
             textOf(window)
         }
         screen.copy(aimed = aimed::await)
@@ -179,12 +180,12 @@ class DeckardAccessibilityService : AccessibilityService() {
     private fun textOf(window: WindowReader): ScreenText {
         val screen = screenText(window.nodes)
         val rest = PageReader { isEnough -> withContext(Dispatchers.Default) { window.readOnUntil(isEnough) } }
-        val long = screen.post?.list?.let { list -> PostReader { withContext(Dispatchers.Default) { readLong(window.nodeAt(list), window.nodes.bottomInSightOf(list), window.aimY) } } }
+        val long = screen.post?.list?.let { list -> PostReader { withContext(Dispatchers.Default) { readLong(window.nodeAt(list), window.nodes.bottomInSightOf(list), window.middle.y) } } }
         return screen.copy(rest = rest.takeIf { window.hasPage }, long = long, isLongInSight = !Still.isPossible, screen = ScreenInFront(this@DeckardAccessibilityService, window))
     }
 
     /**
-     * All of the post in the middle of the [list], which is scrolled for it under a picture of the window. The
+     * All of the post in the [list] that is [middle] pixels down, which is scrolled for it under a picture of the window. The
      * text is handed over as soon as it is there, and the list goes back while Pangram has a look at it.
      */
     private suspend fun readLong(node: AccessibilityNodeInfo, bottom: Int, middle: Int): RulesPost? {

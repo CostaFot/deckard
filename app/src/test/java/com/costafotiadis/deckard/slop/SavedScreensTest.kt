@@ -4,6 +4,7 @@ import com.costafotiadis.common.coroutine.DispatcherProvider
 import com.costafotiadis.deckard.BuildConfig
 import com.costafotiadis.deckard.accessibility.PageReader
 import com.costafotiadis.deckard.accessibility.ScreenNodes
+import com.costafotiadis.deckard.accessibility.ScreenPoint
 import com.costafotiadis.deckard.accessibility.ScreenText
 import com.costafotiadis.deckard.accessibility.ScreenTextCapturer
 import com.costafotiadis.deckard.accessibility.TextPlace
@@ -29,11 +30,19 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.logging.HttpLoggingInterceptor
+import okio.Buffer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.time.Duration
 import kotlin.time.measureTimedValue
@@ -45,7 +54,8 @@ import kotlin.time.measureTimedValue
  * They are other people's posts, so they are kept out of git and this is skipped wherever they are
  * missing. The rules are checked on every run, since that costs nothing. An AI is only asked when
  * `ASK_TIMES` says how many times to ask about each screen. That is Claude, or the `ASK_MODEL` at `ASK_ADDRESS`.
- * `ASK_CLAUDE` is what check.py, which is kept with the screens, calls the same thing.
+ * `ASK_CLAUDE` is what check.py, which is kept with the screens, calls the same thing. With `ASK_AIMS=1` Claude is asked
+ * once about each screen, to see whether a text is found wherever in it somebody points.
  */
 class SavedScreensTest {
 
@@ -90,6 +100,42 @@ class SavedScreensTest {
         assertEquals(emptyMap<String, Pair<Int, Int>>(), alwaysRight.filterValues { (right, all) -> right * 10 < all * 9 })
     }
 
+    @Test
+    fun `whatever part of a post somebody points at, the rules find that post`() = runBlocking {
+        val screens = screens().filter { it.label.hasRules }
+
+        assertEquals(emptyList<String>(), screens.flatMap { missesAt(it, FindMode.Rules, mockk()) })
+    }
+
+    /** Where in the text is pointed at makes no difference to what is asked, so that only costs one question for each screen. */
+    @Test
+    fun `whatever part of a text somebody points at, nine in ten times whoever is asked finds that text`() = runBlocking {
+        val screens = screens().filterNot { it.label.hasRules }
+        assumeTrue("ASK_AIMS is not set", System.getenv("ASK_AIMS") == "1")
+        val remembering = client.newBuilder().addInterceptor(Remembering()).build()
+        val picker = ClaudePostPicker(NetworkModule.providesAnthropicService(remembering, json), PostQuestions(json, IoDispatchers), keyOfTheBuild())
+        val atOnce = Semaphore(PARALLEL_CALLS)
+
+        val misses = screens.map { screen ->
+            async(Dispatchers.IO) { atOnce.withPermit { missesAt(screen, FindMode.RulesAndFinder, picker) } }
+        }.awaitAll().flatten()
+
+        misses.forEach(::println)
+        println("${misses.size} misses on ${screens.size} screens")
+        assertTrue(misses.size * 10 <= screens.size * AIMS.size)
+    }
+
+    /** What goes wrong when somebody points at the top, the middle or the end of the text on this [screen], as far as there is one. */
+    private suspend fun missesAt(screen: SavedScreen, mode: FindMode, picker: PostPicker): List<String> {
+        val found = read(screen, mode, picker)
+        val box = found.place?.text ?: return emptyList()
+        if (screen.label.tooShort || wordCount(found.text) < MIN_WORDS_TO_DETECT || !screen.label.fits(found)) return emptyList()
+        return AIMS.mapNotNull { share ->
+            val pointed = read(screen, mode, picker, at = ScreenPoint((box.left + box.right) / 2, (box.top + box.height * share).toInt()))
+            if (screen.label.fits(pointed)) null else "${screen.name} at $share: ${pointed.preview()}"
+        }
+    }
+
     private fun claude(): PostPicker =
         ClaudePostPicker(NetworkModule.providesAnthropicService(client, json), PostQuestions(json, IoDispatchers), keyOfTheBuild())
 
@@ -106,8 +152,10 @@ class SavedScreensTest {
         return picker
     }
 
-    private suspend fun read(screen: SavedScreen, mode: FindMode, picker: PostPicker): Found {
-        val capturer = ScreenTextCapturer().apply { setHandler { screen.text } }
+    /** What he would judge on this [screen], or what he would when somebody points [at] a place on it while it is being read. */
+    private suspend fun read(screen: SavedScreen, mode: FindMode, picker: PostPicker, at: ScreenPoint? = null): Found {
+        val text = if (at == null) screen.text else screen.text.copy(aimed = { textOf(screen.nodes.copy(middle = at)) })
+        val capturer = ScreenTextCapturer().apply { setHandler { text } }
         val store = mockk<FindModeStore> { every { selected } returns MutableStateFlow(mode) }
         var place: TextPlace? = null
         return when (val result = PickedPostScreenTextReader(capturer, picker, store).read(onPostFound = { place = it }) {}) {
@@ -121,9 +169,13 @@ class SavedScreensTest {
         assumeTrue("no saved screens in $folder", labels.exists())
         return json.decodeFromString<Map<String, Label>>(labels.readText()).map { (name, label) ->
             val nodes = json.decodeFromString<ScreenNodes>(File(folder, "screens/$name.json").readText())
-            val hasRest = nodes.nodes.any { it.role != null || it.beyond }
-            SavedScreen(name, label, screenText(nodes).copy(rest = PageReader { WebPage(nodes) }.takeIf { hasRest }))
+            SavedScreen(name, label, nodes, textOf(nodes))
         }
+    }
+
+    private fun textOf(nodes: ScreenNodes): ScreenText {
+        val hasRest = nodes.nodes.any { it.role != null || it.beyond }
+        return screenText(nodes).copy(rest = PageReader { WebPage(nodes) }.takeIf { hasRest })
     }
 
     /** The key `scripts/check-picker` hands to the build, which is where a debug build has its keys from. */
@@ -135,7 +187,20 @@ class SavedScreensTest {
 
     private fun List<Duration>.at(share: Double) = this[(size * share).toInt().coerceAtMost(lastIndex)]
 
-    private class SavedScreen(val name: String, val label: Label, val text: ScreenText)
+    private class SavedScreen(val name: String, val label: Label, val nodes: ScreenNodes, val text: ScreenText)
+
+    /** Has the answer to a question that was asked before given again. */
+    private class Remembering : Interceptor {
+        private val answers = ConcurrentHashMap<String, String>()
+
+        override fun intercept(chain: Interceptor.Chain): Response {
+            val question = Buffer().also { chain.request().body?.writeTo(it) }.readUtf8()
+            val known = answers[question]
+            if (known == null) return chain.proceed(chain.request()).also { if (it.isSuccessful) answers[question] = it.peekBody(Long.MAX_VALUE).string() }
+            return Response.Builder().request(chain.request()).protocol(Protocol.HTTP_2).code(200).message("OK")
+                .body(known.toResponseBody("application/json".toMediaType())).build()
+        }
+    }
 
     /** The [text] that would be judged, and the [place] that would be marked. */
     private class Found(val text: String, val place: TextPlace?) {
@@ -182,6 +247,9 @@ class SavedScreensTest {
     private companion object {
         const val PARALLEL_CALLS = 5
         const val LINE = 60
+
+        /** How far down a text somebody points at it, as a part of its height. */
+        val AIMS = listOf(0.1f, 0.5f, 0.9f)
 
         fun String.squashed(): String = replace('\u2019', '\'').replace('\u2018', '\'').split(Regex("[\\s\\u00A0]+"))
             .filter { it.isNotEmpty() }.joinToString(" ").trimStart('"', '\u201C', ' ')

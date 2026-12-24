@@ -43,6 +43,14 @@ class PostPickerPromptTest {
     }
 
     @Test
+    fun `picks the text somebody points at`() {
+        val screen = screen("Brian's post" to 400..700, "Antoine's post" to 1000..1300, "Eva's post" to 1450..1600)
+
+        assertEquals("Brian's post", pick(screen.copy(middle = 650), 1, 2, 3, kind = Listing))
+        assertEquals("Eva's post", pick(screen.copy(middle = 1500), 1, 2, 3, kind = Listing))
+    }
+
+    @Test
     fun `picks the text above when the next one's header starts below the middle`() {
         val screen = screen("Brian's post" to 800..900, "Antoine" to 1300..1400, "Antoine's post" to 1600..1700)
 

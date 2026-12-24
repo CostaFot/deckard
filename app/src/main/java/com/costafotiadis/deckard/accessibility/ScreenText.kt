@@ -28,6 +28,9 @@ data class ScreenTextItem(
  * With a page in front that has all of itself to read, [rest] is for what is past the edges of the screen, and
  * with a post that has to be scrolled to be read, [long] is, which can be seen to go on if it [isLongInSight].
  * Anything else about it is asked of the [screen].
+ *
+ * The text that is meant is the one [middle] pixels down. That is halfway, unless somebody is still pointing at another one.
+ * Then this is [aimed] at what they pointed at once they have, and everything but [items] comes from there.
  */
 data class ScreenText(
     val items: List<ScreenTextItem>,
@@ -39,7 +42,7 @@ data class ScreenText(
     val isLongInSight: Boolean = false,
     val screen: ReadScreen? = null,
     val middle: Int = height / 2,
-    val aimed: (suspend () -> ScreenText)? = null,
+    val aimed: AimedReader? = null,
 )
 
 /**
@@ -48,6 +51,11 @@ data class ScreenText(
  */
 fun interface PageReader {
     suspend fun read(isEnough: () -> Boolean): WebPage
+}
+
+/** Waits for somebody to point at a text, and says what the same screen is like with that one in the middle. */
+fun interface AimedReader {
+    suspend fun read(): ScreenText
 }
 
 /** Reads all of [ScreenText.post] by scrolling through it, or says null when that did not work out. */
@@ -109,15 +117,17 @@ internal data class NodeText(
     val below: Boolean = false,
 )
 
-/** The nodes of [app]'s window, parents before their children, on a display [width] by [height] pixels. */
+/**
+ * The nodes of [app]'s window, parents before their children, on a display [width] by [height] pixels. The text
+ * that is meant is the one at [middle], which is that of the screen unless somebody pointed at another one.
+ */
 @Serializable
 internal data class ScreenNodes(
     val app: String,
     val width: Int,
     val height: Int,
     val nodes: List<NodeText>,
-    val aimX: Int = width / 2,
-    val aimY: Int = height / 2,
+    val middle: ScreenPoint = ScreenPoint(width / 2, height / 2),
 ) {
 
     /** Without the ones that cannot be seen there. */
@@ -212,8 +222,8 @@ internal fun screenText(screen: ScreenNodes): ScreenText {
         items = pieces.map { ScreenTextItem(it.text.trim(), it.top, it.bottom, it.isWhole, it.nodes, it.inPage, it.place, it.isButton) },
         height = screen.height,
         hasRules = hasRules(screen.app),
-        post = postByRules(screen.app, pieces, middle = screen.aimY),
-        middle = screen.aimY,
+        post = postByRules(screen.app, pieces, middle = screen.middle.y),
+        middle = screen.middle.y,
     )
 }
 

@@ -2,7 +2,7 @@
     <!-- Read from the manifest and accessibility_service_config.xml, not from Kotlin. -->
     <string name="share_to_deckard_label">Judge with Deckard</string>
     <string name="accessibility_service_label">Deckard screen context</string>
-    <string name="accessibility_service_description">When you double tap Deckard\'s hat, copies the text in front of you, the part past the edges of the screen as well, so he can find the post you\'re looking at. A long post on Reddit he has to scroll through, and he puts it back where it was. The start and end of each piece of text go to Claude, or to the AI you picked instead, and the post goes to Pangram. Nothing is read until you ask.</string>
+    <string name="accessibility_service_description">When you double tap Deckard\'s hat, or hold it to circle a text, copies the text in front of you, the part past the edges of the screen as well, so he can find the post you\'re looking at. A long post on Reddit he has to scroll through, and he puts it back where it was. The start and end of each piece of text go to Claude, or to the AI you picked instead, and the post goes to Pangram. Nothing is read until you ask.</string>
 
     <!--
       Deckard's voice. Named by DeckardVoice, which is the only file that decides which of these he
@@ -74,7 +74,7 @@
     <string name="setup_allow">Allow</string>
     <string name="setup_add_key">Add</string>
     <string name="setup_done">Done</string>
-    <string name="setup_hint">Double tap my hat on the left edge.\nI read the post in the middle of the screen.</string>
+    <string name="setup_hint">Double tap my hat on the left edge.\nI read the post in the middle of the screen.\nHold it, and you can circle another one.</string>
     <string name="setup_start_deckard">Start Deckard</string>
     <string name="setup_stop_deckard">Stop Deckard</string>
 
@@ -161,6 +161,9 @@
 
     <!-- What the clipboard calls the link to the detector's own page about a text. -->
     <string name="said_clip_label">Pangram result</string>
+
+    <!-- On the page somebody draws on after holding his hat, when they have not begun to. -->
+    <string name="circle_hint">Circle what I should read,\nor just tap it.</string>
 
     <!-- What a screen reader calls his hat at the edge of the screen, and him. -->
     <string name="tap_hat">Deckard\'s hat</string>

@@ -1,7 +1,7 @@
 package com.costafotiadis.deckard.slop
 
 import com.costafotiadis.deckard.accessibility.ReadScreen
-import com.costafotiadis.deckard.accessibility.ScreenBox
+import com.costafotiadis.deckard.accessibility.ScreenPoint
 import com.costafotiadis.deckard.accessibility.TextPlace
 import kotlinx.coroutines.Deferred
 
@@ -21,7 +21,10 @@ interface ScreenTextReader {
      * As soon as it knows where the post is it says so with [onPostFound], which can be long before all of the
      * text is there. A reader that does not know, or that can be seen to scroll the post, never does.
      *
+     * The post is the one in the middle of the screen, or the one at the [aim] if there is one. That can still be to come:
+     * what can be done without it, like asking about the screen, is not put off until then.
+     *
      * Called on the main thread: what the caller does with it puts windows on the screen.
      */
-    suspend fun read(aim: Deferred<ScreenBox>? = null, onPostFound: (TextPlace) -> Unit = {}, onScreenCaptured: (ReadScreen?) -> Unit): ScreenReadResult
+    suspend fun read(aim: Deferred<ScreenPoint>? = null, onPostFound: (TextPlace) -> Unit = {}, onScreenCaptured: (ReadScreen?) -> Unit): ScreenReadResult
 }

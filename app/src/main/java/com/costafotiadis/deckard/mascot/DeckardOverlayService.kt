@@ -9,7 +9,6 @@ import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.os.IBinder
-import android.os.SystemClock
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -46,22 +45,20 @@ import com.costafotiadis.deckard.slop.SlopCheck
 import com.costafotiadis.deckard.slop.SlopLabel
 import com.costafotiadis.logging.logDebug
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
  * Has Deckard live over every app. His hat waits at the left edge of the screen ([HatView]) until a **double
- * tap** calls him. Then the text is copied out of the app in front and the post in it is found (the
+ * tap** calls him, or somebody holds it to show him which text they mean ([CircleOnScreen]). Then the text is copied
+ * out of the app in front and the post in it is found (the
  * `@PickedPostScreenText` [ScreenTextReader]) and judged ([DetectSlopUseCase]), while he comes out, climbs up behind
  * the post and marks it up ([VisitOnScreen]). He goes when he is sent away, and when the page moves under him.
  *
@@ -140,7 +137,7 @@ class DeckardOverlayService :
             return
         }
 
-        hat = HatView(this, ::summon, ::startLoop, { x, y -> loop?.drawTo(x, y) }, { loop?.lift(fromHat = true) }).also(::own)
+        hat = HatView(this, onCalled = ::summon, onHeld = ::openCircle).also(::own)
         windowManager.addView(hat, hatParams())
         ContextCompat.registerReceiver(this, screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
 
@@ -184,33 +181,19 @@ class DeckardOverlayService :
     /** He finds the post in the middle of the screen and judges it. */
     private fun summon() = visit(ReadMethod.Screen) { readScreenAndJudge() }
 
-    private var loop: LoopView? = null
-
-    /** Spike for COS-456: he judges the text that somebody draws a circle around. The screen is read and asked about meanwhile. */
-    private fun startLoop() {
-        val host = trustedWindows.host.value ?: return
-        val aim = CompletableDeferred<ScreenBox>()
-        val windows = OverlayWindows(host, isTrusted = true)
-        heldAt = SystemClock.uptimeMillis()
-        loop = LoopView(host) {
-            logDebug { "loop: drawn after ${sinceHeld()} ms" }
-            windows.clear()
-            loop = null
-            aim.complete(it)
-        }.also { windows.put(it, windows.page, isTouchable = true, takesFocus = true) }
-        visit(ReadMethod.Screen, aim) { readScreenAndJudge(aim) }
-        aim.invokeOnCompletion { loop = null }
-        scope.launch {
-            delay(LOOP_WAITS)
-            if (!aim.isCompleted) {
-                windows.clear()
-                visiting?.cancel()
-            }
+    /**
+     * He judges the text that somebody shows him. What takes long is reading the screen and asking which texts are on it, and
+     * that does not have to wait for them. When there is nothing he could do with it he says so instead, like after a double tap.
+     */
+    private fun openCircle(): CircleOnScreen? {
+        val host = trustedWindows.host.value
+        if (host == null || !detectSlopUseCase.isReady) {
+            summon()
+            return null
         }
+        return CircleOnScreen(OverlayWindows(host, isTrusted = true), ::own, onCalledOff = { visiting?.cancel() })
+            .also { circle -> visit(ReadMethod.Screen, circle) { readScreenAndJudge(circle) } }
     }
-
-    private var heldAt = 0L
-    private fun sinceHeld() = SystemClock.uptimeMillis() - heldAt
 
     /** He judges a [text] that somebody brought him, and the screen is not read at all. */
     private fun judgeShared(text: String) = visit(ReadMethod.SharedText) {
@@ -226,12 +209,13 @@ class DeckardOverlayService :
      * However it ends, the `finally` takes everything of him off the screen, which is the only reason a window
      * that nobody can touch is safe to put over all of it. It also ends when the accessibility service goes that
      * his windows are from: Android has taken them down then.
+     *
+     * With a [circle] to be drawn first he keeps out of sight until it is, and his hat stays where it is.
      */
-    private fun visit(how: ReadMethod, aim: Deferred<ScreenBox>? = null, goAbout: suspend VisitOnScreen.() -> Unit) {
+    private fun visit(how: ReadMethod, circle: CircleOnScreen? = null, goAbout: suspend VisitOnScreen.() -> Unit) {
         val last = visiting
         visiting = scope.launch {
             last?.cancelAndJoin()
-            if (aim == null) hat?.isWorn = true
             val trusted = trustedWindows.host.value
             val windows = OverlayWindows(trusted ?: this@DeckardOverlayService, isTrusted = trusted != null)
             val visit = VisitOnScreen(how, windows, ::own, ::openAnalysis, ::copyLink, swipe = { trusted?.repeat(it) }, onCalled = ::summon)
@@ -239,7 +223,7 @@ class DeckardOverlayService :
             try {
                 coroutineScope {
                     launch {
-                        aim?.await()
+                        circle?.aim?.join()
                         hat?.isWorn = true
                     }
                     launch { if (detectSlopUseCase.isReady) visit.goAbout() else visit.answer(setback(ServiceFailure.NoKey)) }
@@ -255,30 +239,33 @@ class DeckardOverlayService :
                 this@DeckardOverlayService.visit = null
                 hat?.isWorn = false
             }
-        }
+        }.apply { invokeOnCompletion { circle?.clear() } }
     }
 
     /**
      * Read the screen, then judge what comes back. He stays out of sight until the reader reports it is done with
      * the screen itself: he would otherwise be part of what it reads. From then on somebody has to watch whether the
      * page moves, and goes on doing that until the visit is over.
+     *
+     * While somebody still has to draw a [circle] all that can go wrong is that the app is no longer there. That calls it
+     * off, and so does finding out that there is nothing he can read: then he says so, and nobody has to draw for nothing.
      */
-    private suspend fun VisitOnScreen.readScreenAndJudge(aim: Deferred<ScreenBox>? = null) = coroutineScope {
-        if (aim == null) heldAt = SystemClock.uptimeMillis()
+    private suspend fun VisitOnScreen.readScreenAndJudge(circle: CircleOnScreen? = null) = coroutineScope {
         launch { detectSlopUseCase.prepare() }
         var screen: ReadScreen? = null
-        val result = screenTextReader.read(aim, onPostFound = {
-            logDebug { "loop: post found after ${sinceHeld()} ms at ${it.text}" }
-            found(it)
-        }) { read ->
-            comeOut()
+        val result = screenTextReader.read(circle?.aim, onPostFound = ::found) { read ->
             screen = read
             launch {
-                read?.awaitMoved { place?.text }
-                if (read != null) moved()
+                circle?.aim?.await()
+                comeOut()
+            }
+            launch {
+                if (read == null) return@launch
+                read.awaitMoved { if (circle?.isOpen == true) NOWHERE else place?.text }
+                if (circle?.isOpen == true) visiting?.cancel() else moved()
             }
         }
-        logDebug { "loop: text ready after ${sinceHeld()} ms: ${(result as? ScreenReadResult.Text)?.value?.replace('\n', ' ')?.let { it.take(70) + " … " + it.takeLast(40) }}" }
+        if (result is ScreenReadResult.Unavailable) circle?.clear()
         when (result) {
             is ScreenReadResult.Unavailable -> answer(Answer.Setback(NoVerdict.CouldNotRead(result.reason)))
             is ScreenReadResult.Text -> answer(judge(result.value) { parts -> partsOnScreen(parts, screen) })
@@ -336,8 +323,10 @@ class DeckardOverlayService :
 
     companion object {
         private const val ACTION_DETECT_TEXT = "com.costafotiadis.deckard.action.DETECT_TEXT"
-        private const val LOOP_WAITS = 15_000L
         private const val EXTRA_TEXT = "com.costafotiadis.deckard.extra.TEXT"
+
+        /** A place with nothing in it, for when it does not matter yet whether any text has moved. */
+        private val NOWHERE = ScreenBox(-1_000_000, -1_000_000, -1_000_000, -1_000_000)
 
         /** True while the overlay is up; read by the setup screen to drive the start/stop toggle. */
         @Volatile

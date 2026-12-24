@@ -15,13 +15,20 @@ import com.costafotiadis.deckard.accessibility.WebPage
 import com.costafotiadis.deckard.net.ServiceFailure
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import java.io.IOException
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class PickedPostScreenTextReaderTest {
 
     private val capturer = ScreenTextCapturer()
@@ -244,6 +251,41 @@ class PickedPostScreenTextReaderTest {
         givenScreen(KNOWN_APP.copy(long = PostReader { null }))
 
         assertText("The post")
+    }
+
+    @Test
+    fun `what the rules find is the post that somebody points at`() = runTest {
+        val pointed = KNOWN_APP.copy(post = RulesPost(listOf("The other post"), "The other post", certain = listOf("The other post"), place = PLACE))
+        givenScreen(KNOWN_APP.copy(aimed = { pointed.also { order += "pointed" } }))
+
+        assertText("The other post")
+        assertEquals(listOf("captured", "released", "pointed", "found at 10"), orderOfReading())
+    }
+
+    @Test
+    fun `asks about the screen and only then waits for somebody to point at a text, to read on from there`() = runTest {
+        val pointing = CompletableDeferred<ScreenText>()
+        givenScreen(ANY_APP.copy(rest = PageReader { error("read from the middle") }, aimed = pointing::await))
+        picker.picked = Result.Success(PickedText(listOf(ScreenTextItem(PARAGRAPHS[1], 0, 90, nodes = listOf(1))), isAlone = true))
+
+        val reading = async { reader.read { order += "released" } }
+        runCurrent()
+        assertEquals(listOf("captured", "released", "asked about the screen"), order)
+        assertFalse(reading.isCompleted)
+
+        pointing.complete(ANY_APP.copy(rest = PageReader { PAGE }))
+        assertEquals(ScreenReadResult.Text(PARAGRAPHS.joinToString("\n\n")), reading.await())
+    }
+
+    @Test
+    fun `nobody has to go on pointing at a text when it turns out that nobody can find it`() = runTest {
+        givenScreen(ANY_APP.copy(aimed = { awaitCancellation() }))
+
+        picker.picked = Result.Error(IOException("offline"))
+        assertUnavailable(ScreenReadFailure.PickerFailed(Finder.Claude, ServiceFailure.NoAnswer))
+
+        picker.isReady = false
+        assertUnavailable(ScreenReadFailure.PickerFailed(Finder.Claude, ServiceFailure.NoKey))
     }
 
     @Test

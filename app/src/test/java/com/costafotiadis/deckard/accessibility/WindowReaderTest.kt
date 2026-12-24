@@ -9,6 +9,7 @@ import io.mockk.mockk
 import io.mockk.mockkStatic
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WindowReaderTest {
@@ -55,6 +56,27 @@ class WindowReaderTest {
 
         assertEquals(listOf("And no further"), window.nodes.nodes.filter { it.beyond }.map { it.text })
         assertEquals(listOf("Read as far as here", "The next review"), window.texts.map { it.text })
+    }
+
+    @Test
+    fun `reads on from the text somebody points at, and not from the middle of the screen`() {
+        val asked = mutableListOf<String>()
+        fun late(name: String) =
+            node(1200, 1300, isSeen = false, children = arrayOf(node(1200, 1300, isSeen = false).also { every { it.text } answers { name.also(asked::add) } }))
+        val first = node(0, 300, children = arrayOf(node(0, 300, text = "The first text"), late("The end of the first")))
+        val second = node(300, 1000, children = arrayOf(node(300, 1000, text = "The one in the middle"), late("The end of the second")))
+        val page = node(0, 1000, type = WEB_PAGE, children = arrayOf(first, second))
+        val window = WindowReader(node(0, 1000, children = arrayOf(page)), width = 500, height = 1000)
+
+        window.middle = ScreenPoint(250, 100)
+        mockkStatic(SystemClock::class) {
+            every { SystemClock.elapsedRealtime() } returns 0
+            window.readOn { asked.isNotEmpty() }
+        }
+
+        assertEquals(listOf("The end of the first"), asked.distinct())
+        assertEquals(ScreenPoint(250, 100), window.nodes.middle)
+        assertTrue(100 in window.aroundMiddle.top..window.aroundMiddle.bottom)
     }
 
     private fun node(
