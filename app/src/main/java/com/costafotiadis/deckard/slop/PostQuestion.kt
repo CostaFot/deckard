@@ -30,7 +30,7 @@ class PostQuestions @Inject constructor(
                 val buttons = screen.items.indices.filter { screen.items[it].isButton }.toSet()
                 val pieces = PostPickerPrompt.question(screen.items.map { it.text }, buttons)
                 val answer = ask(PostQuestion(PostPickerPrompt.WHOLE_SCREEN, pieces, ApiScreenAnswer.SCHEMA))
-                PostPickerPrompt.textInTheMiddle(json.decodeFromString<ApiScreenAnswer>(answer), screen)
+                PostPickerPrompt.textInTheMiddle(json.decodeFromString<ApiScreenAnswer>(answer), screen.aimed?.invoke() ?: screen)
             }
         }
 

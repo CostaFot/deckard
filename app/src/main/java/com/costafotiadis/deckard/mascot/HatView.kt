@@ -3,6 +3,7 @@ package com.costafotiadis.deckard.mascot
 import android.annotation.SuppressLint
 import android.content.Context
 import android.view.HapticFeedbackConstants
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,7 +31,18 @@ import kotlinx.coroutines.delay
  * take, and a swipe across the hat is the app's back gesture like anywhere else on the edge.
  */
 @SuppressLint("ViewConstructor")
-internal class HatView(context: Context, private val onCalled: () -> Unit) : AbstractComposeView(context) {
+internal class HatView(
+    context: Context,
+    private val onCalled: () -> Unit,
+    private val onHeld: () -> Unit,
+    private val onDrawn: (Float, Float) -> Unit,
+    private val onLifted: (Boolean) -> Unit,
+) : AbstractComposeView(context) {
+
+    private fun drawn(x: Float, y: Float) {
+        val at = IntArray(2).also(::getLocationOnScreen)
+        onDrawn(at[0] + x, at[1] + y)
+    }
 
     /** Whether he has it on. Then there is nothing here to see, and nothing that takes a touch from an app. */
     var isWorn by mutableStateOf(false)
@@ -60,6 +72,17 @@ internal class HatView(context: Context, private val onCalled: () -> Unit) : Abs
                             onCalled()
                         },
                     )
+                }
+                .pointerInput(Unit) {
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = {
+                            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                            onHeld()
+                            drawn(it.x, it.y)
+                        },
+                        onDragEnd = { onLifted(true) },
+                        onDragCancel = { onLifted(false) },
+                    ) { change, _ -> drawn(change.position.x, change.position.y) }
                 },
         )
     }

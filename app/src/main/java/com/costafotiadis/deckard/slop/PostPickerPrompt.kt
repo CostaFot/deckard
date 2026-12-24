@@ -90,7 +90,7 @@ internal object PostPickerPrompt {
     fun textInTheMiddle(answer: ApiScreenAnswer, screen: ScreenText): PickedText? {
         val texts = texts(answer, screen)
         val notice = answer.notice.mapNotNull { screen.items.getOrNull(it - 1) }
-        val middle = screen.height / 2
+        val middle = screen.middle
         val text = texts.lastOrNull { text -> middle in text.minOf { it.top }..text.maxOf { it.bottom } }
             ?: texts.filter { it.first().top <= middle + HEADER_SHARE * screen.height }.maxByOrNull { it.first().top }
             ?: texts.minByOrNull { it.first().top }
@@ -105,7 +105,7 @@ internal object PostPickerPrompt {
      * hides nothing.
      */
     private fun List<ScreenTextItem>.isBehind(notice: List<ScreenTextItem>, screen: ScreenText): Boolean {
-        val middle = screen.height / 2
+        val middle = screen.middle
         val gap = (NOTICE_GAP_SHARE * screen.height).toInt()
         val isInTheMiddle = notice.any { it.top <= middle && it.bottom >= middle - gap } &&
             notice.any { it.bottom >= middle && it.top <= middle + gap }
@@ -120,7 +120,7 @@ internal object PostPickerPrompt {
      * web pages do not, so there an answer that names some is taken for a slip. So is a piece it names both as
      * text and as part of a notice, and one that is only a button.
      */
-    private fun texts(answer: ApiScreenAnswer, screen: ScreenText): List<List<ScreenTextItem>> {
+    internal fun texts(answer: ApiScreenAnswer, screen: ScreenText): List<List<ScreenTextItem>> {
         val whole = screen.items.indices.filter { screen.items[it].isWhole }.map { it + 1 }
         val inPage = screen.items.indices.filter { screen.items[it].inPage }.map { it + 1 }
         val labelled = answer.labelled.associateBy { it.piece } - whole - inPage

@@ -1,7 +1,9 @@
 package com.costafotiadis.deckard.slop
 
 import com.costafotiadis.deckard.accessibility.ReadScreen
+import com.costafotiadis.deckard.accessibility.ScreenBox
 import com.costafotiadis.deckard.accessibility.TextPlace
+import kotlinx.coroutines.Deferred
 
 /**
  * Reads the post currently on screen for the slop detector. What a reader goes by is its own business:
@@ -21,5 +23,5 @@ interface ScreenTextReader {
      *
      * Called on the main thread: what the caller does with it puts windows on the screen.
      */
-    suspend fun read(onPostFound: (TextPlace) -> Unit = {}, onScreenCaptured: (ReadScreen?) -> Unit): ScreenReadResult
+    suspend fun read(aim: Deferred<ScreenBox>? = null, onPostFound: (TextPlace) -> Unit = {}, onScreenCaptured: (ReadScreen?) -> Unit): ScreenReadResult
 }

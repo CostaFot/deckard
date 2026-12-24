@@ -18,6 +18,12 @@ internal class WindowReader(private val root: AccessibilityNodeInfo, private val
 
     private val app = root.packageName?.toString().orEmpty()
     private var count = 0
+
+    /** What the text that is meant is around. */
+    @Volatile
+    var aim = ScreenBox(width / 2, height / 2, width / 2, height / 2)
+    private val aimX get() = (aim.left + aim.right) / 2
+    val aimY get() = (aim.top + aim.bottom) / 2
     private val top = copy(root, place = 0, parent = null)
 
     init {
@@ -26,7 +32,7 @@ internal class WindowReader(private val root: AccessibilityNodeInfo, private val
     }
 
     /** Everything read so far. */
-    val nodes: ScreenNodes get() = ScreenNodes(app, width, height, live().map { it.copy })
+    val nodes: ScreenNodes get() = ScreenNodes(app, width, height, live().map { it.copy }, aimX, aimY)
 
     /** The live node that [nodes] has a copy of at this [index]. */
     fun nodeAt(index: Int): AccessibilityNodeInfo = live()[index].info
@@ -38,7 +44,7 @@ internal class WindowReader(private val root: AccessibilityNodeInfo, private val
     val id: Int = root.windowId
 
     /** Around the middle of the screen, which is where the text is that is meant. */
-    val middle = ScreenBox(0, height / 3, width, height * 2 / 3)
+    val middle get() = ScreenBox(0, aimY - height / 6, width, aimY + height / 6)
 
     /** Everything on the screen that says something, in reading order. Nothing is added here when more is read. */
     val texts: List<LiveText> = live().filter { it.copy.readable && !it.copy.beyond }
@@ -144,7 +150,7 @@ internal class WindowReader(private val root: AccessibilityNodeInfo, private val
     /** The text on the screen nearest to the middle of it, out of those that are part of a page. */
     private fun middleOfPage(): LiveNode? = live().zip(nodes.cutShort().nodes)
         .filter { (node, seen) -> node.inPage && !seen.beyond && seen.readable && seen.bottom > seen.top && seen.longerText() != null }
-        .minByOrNull { (_, seen) -> maxOf(seen.top - height / 2, height / 2 - seen.bottom, 0) }?.first
+        .minByOrNull { (_, seen) -> maxOf(seen.top - aimY, aimY - seen.bottom, 0) }?.first
 
     private fun copy(info: AccessibilityNodeInfo, place: Int, parent: LiveNode?, isLate: Boolean = false): LiveNode {
         count++

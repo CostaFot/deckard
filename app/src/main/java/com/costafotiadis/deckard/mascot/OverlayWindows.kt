@@ -37,12 +37,12 @@ internal class OverlayWindows(val context: Context, val isTrusted: Boolean) {
         }
 
     /** Puts [view] over this [area] of the screen, or moves it there. Touches go through it unless it [isTouchable]. */
-    fun put(view: View, area: Rect, isTouchable: Boolean) {
+    fun put(view: View, area: Rect, isTouchable: Boolean, takesFocus: Boolean = false) {
         val params = params(area.width.roundToInt(), area.height.roundToInt()).apply {
             gravity = Gravity.TOP or Gravity.LEFT
             x = area.left.roundToInt()
             y = area.top.roundToInt()
-            flags = LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCH_MODAL or LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            flags = (if (takesFocus) 0 else LayoutParams.FLAG_NOT_FOCUSABLE) or LayoutParams.FLAG_NOT_TOUCH_MODAL or LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 LayoutParams.FLAG_LAYOUT_NO_LIMITS or if (isTouchable) 0 else LayoutParams.FLAG_NOT_TOUCHABLE
         }
         if (view in views) runCatching { manager.updateViewLayout(view, params) } else add(view, params)

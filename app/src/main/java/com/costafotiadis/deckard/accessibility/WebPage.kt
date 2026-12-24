@@ -15,7 +15,7 @@ import kotlin.math.abs
  */
 class WebPage internal constructor(private val screen: ScreenNodes) {
 
-    private val middle = screen.height / 2
+    private val middle = screen.aimY
     private val pieces: List<PagePiece>
     private val host: String?
     private val postInTheMiddle: Box?
@@ -26,7 +26,7 @@ class WebPage internal constructor(private val screen: ScreenNodes) {
         host = pieces.asSequence().flatMap { it.boxes }.mapNotNull { it.address?.host() }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
         pieces.forEach(PagePiece::countItself)
         findPosts(boxes)
-        postInTheMiddle = boxes.lastOrNull { it.isPost && it.isOnScreen && middle in it.node.top..it.node.bottom && screen.width / 2 in it.node.left..it.node.right }
+        postInTheMiddle = boxes.lastOrNull { it.isPost && it.isOnScreen && middle in it.node.top..it.node.bottom && screen.aimX in it.node.left..it.node.right }
     }
 
     /**

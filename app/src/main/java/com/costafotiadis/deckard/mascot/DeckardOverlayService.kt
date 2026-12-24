@@ -9,6 +9,7 @@ import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.os.IBinder
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -31,6 +32,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.costafotiadis.common.coroutine.DispatcherProvider
 import com.costafotiadis.deckard.R
 import com.costafotiadis.deckard.accessibility.ReadScreen
+import com.costafotiadis.deckard.accessibility.ScreenBox
 import com.costafotiadis.deckard.accessibility.TrustedWindows
 import com.costafotiadis.deckard.di.PickedPostScreenText
 import com.costafotiadis.deckard.mascot.DeckardOverlayService.Companion.detectText
@@ -44,12 +46,15 @@ import com.costafotiadis.deckard.slop.SlopCheck
 import com.costafotiadis.deckard.slop.SlopLabel
 import com.costafotiadis.logging.logDebug
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -135,7 +140,7 @@ class DeckardOverlayService :
             return
         }
 
-        hat = HatView(this, onCalled = ::summon).also(::own)
+        hat = HatView(this, ::summon, ::startLoop, { x, y -> loop?.drawTo(x, y) }, { loop?.lift(fromHat = true) }).also(::own)
         windowManager.addView(hat, hatParams())
         ContextCompat.registerReceiver(this, screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
 
@@ -179,6 +184,34 @@ class DeckardOverlayService :
     /** He finds the post in the middle of the screen and judges it. */
     private fun summon() = visit(ReadMethod.Screen) { readScreenAndJudge() }
 
+    private var loop: LoopView? = null
+
+    /** Spike for COS-456: he judges the text that somebody draws a circle around. The screen is read and asked about meanwhile. */
+    private fun startLoop() {
+        val host = trustedWindows.host.value ?: return
+        val aim = CompletableDeferred<ScreenBox>()
+        val windows = OverlayWindows(host, isTrusted = true)
+        heldAt = SystemClock.uptimeMillis()
+        loop = LoopView(host) {
+            logDebug { "loop: drawn after ${sinceHeld()} ms" }
+            windows.clear()
+            loop = null
+            aim.complete(it)
+        }.also { windows.put(it, windows.page, isTouchable = true, takesFocus = true) }
+        visit(ReadMethod.Screen, aim) { readScreenAndJudge(aim) }
+        aim.invokeOnCompletion { loop = null }
+        scope.launch {
+            delay(LOOP_WAITS)
+            if (!aim.isCompleted) {
+                windows.clear()
+                visiting?.cancel()
+            }
+        }
+    }
+
+    private var heldAt = 0L
+    private fun sinceHeld() = SystemClock.uptimeMillis() - heldAt
+
     /** He judges a [text] that somebody brought him, and the screen is not read at all. */
     private fun judgeShared(text: String) = visit(ReadMethod.SharedText) {
         comeOut()
@@ -194,17 +227,21 @@ class DeckardOverlayService :
      * that nobody can touch is safe to put over all of it. It also ends when the accessibility service goes that
      * his windows are from: Android has taken them down then.
      */
-    private fun visit(how: ReadMethod, goAbout: suspend VisitOnScreen.() -> Unit) {
+    private fun visit(how: ReadMethod, aim: Deferred<ScreenBox>? = null, goAbout: suspend VisitOnScreen.() -> Unit) {
         val last = visiting
         visiting = scope.launch {
             last?.cancelAndJoin()
-            hat?.isWorn = true
+            if (aim == null) hat?.isWorn = true
             val trusted = trustedWindows.host.value
             val windows = OverlayWindows(trusted ?: this@DeckardOverlayService, isTrusted = trusted != null)
             val visit = VisitOnScreen(how, windows, ::own, ::openAnalysis, ::copyLink, swipe = { trusted?.repeat(it) }, onCalled = ::summon)
             this@DeckardOverlayService.visit = visit
             try {
                 coroutineScope {
+                    launch {
+                        aim?.await()
+                        hat?.isWorn = true
+                    }
                     launch { if (detectSlopUseCase.isReady) visit.goAbout() else visit.answer(setback(ServiceFailure.NoKey)) }
                     launch {
                         trustedWindows.host.first { trusted != null && it !== trusted }
@@ -226,10 +263,14 @@ class DeckardOverlayService :
      * the screen itself: he would otherwise be part of what it reads. From then on somebody has to watch whether the
      * page moves, and goes on doing that until the visit is over.
      */
-    private suspend fun VisitOnScreen.readScreenAndJudge() = coroutineScope {
+    private suspend fun VisitOnScreen.readScreenAndJudge(aim: Deferred<ScreenBox>? = null) = coroutineScope {
+        if (aim == null) heldAt = SystemClock.uptimeMillis()
         launch { detectSlopUseCase.prepare() }
         var screen: ReadScreen? = null
-        val result = screenTextReader.read(onPostFound = ::found) { read ->
+        val result = screenTextReader.read(aim, onPostFound = {
+            logDebug { "loop: post found after ${sinceHeld()} ms at ${it.text}" }
+            found(it)
+        }) { read ->
             comeOut()
             screen = read
             launch {
@@ -237,6 +278,7 @@ class DeckardOverlayService :
                 if (read != null) moved()
             }
         }
+        logDebug { "loop: text ready after ${sinceHeld()} ms: ${(result as? ScreenReadResult.Text)?.value?.replace('\n', ' ')?.let { it.take(70) + " … " + it.takeLast(40) }}" }
         when (result) {
             is ScreenReadResult.Unavailable -> answer(Answer.Setback(NoVerdict.CouldNotRead(result.reason)))
             is ScreenReadResult.Text -> answer(judge(result.value) { parts -> partsOnScreen(parts, screen) })
@@ -294,6 +336,7 @@ class DeckardOverlayService :
 
     companion object {
         private const val ACTION_DETECT_TEXT = "com.costafotiadis.deckard.action.DETECT_TEXT"
+        private const val LOOP_WAITS = 15_000L
         private const val EXTRA_TEXT = "com.costafotiadis.deckard.extra.TEXT"
 
         /** True while the overlay is up; read by the setup screen to drive the start/stop toggle. */

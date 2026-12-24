@@ -1,5 +1,6 @@
 package com.costafotiadis.deckard.accessibility
 
+import kotlinx.coroutines.Deferred
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -13,14 +14,14 @@ import javax.inject.Singleton
 class ScreenTextCapturer @Inject constructor() {
 
     @Volatile
-    private var handler: (suspend () -> ScreenText?)? = null
+    private var handler: (suspend (Deferred<ScreenBox>?) -> ScreenText?)? = null
 
     /** True while the accessibility service is connected and able to read the window in front. */
     val isAvailable: Boolean get() = handler != null
 
-    fun setHandler(handler: (suspend () -> ScreenText?)?) {
+    fun setHandler(handler: (suspend (Deferred<ScreenBox>?) -> ScreenText?)?) {
         this.handler = handler
     }
 
-    suspend fun capture(): ScreenText? = handler?.invoke()
+    suspend fun capture(aim: Deferred<ScreenBox>? = null): ScreenText? = handler?.invoke(aim)
 }

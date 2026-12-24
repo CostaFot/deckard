@@ -5,6 +5,7 @@ import com.costafotiadis.deckard.accessibility.PageText
 import com.costafotiadis.deckard.accessibility.PostReader
 import com.costafotiadis.deckard.accessibility.ReadScreen
 import com.costafotiadis.deckard.accessibility.RulesPost
+import com.costafotiadis.deckard.accessibility.ScreenBox
 import com.costafotiadis.deckard.accessibility.ScreenText
 import com.costafotiadis.deckard.accessibility.ScreenTextCapturer
 import com.costafotiadis.deckard.accessibility.TextPlace
@@ -12,6 +13,7 @@ import com.costafotiadis.deckard.accessibility.WebPage
 import com.costafotiadis.deckard.net.ServiceFailure
 import com.costafotiadis.deckard.net.toServiceFailure
 import com.costafotiadis.logging.logDebug
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import java.util.concurrent.atomic.AtomicBoolean
@@ -35,19 +37,20 @@ class PickedPostScreenTextReader @Inject constructor(
     private val findModeStore: FindModeStore,
 ) : ScreenTextReader {
 
-    override suspend fun read(onPostFound: (TextPlace) -> Unit, onScreenCaptured: (ReadScreen?) -> Unit): ScreenReadResult {
+    override suspend fun read(aim: Deferred<ScreenBox>?, onPostFound: (TextPlace) -> Unit, onScreenCaptured: (ReadScreen?) -> Unit): ScreenReadResult {
         if (!screenTextCapturer.isAvailable) {
             return ScreenReadResult.Unavailable(ScreenReadFailure.NoAccessibilityService)
         }
-        val screen = screenTextCapturer.capture()
-        onScreenCaptured(screen?.screen)
+        val asked = screenTextCapturer.capture(aim)
+        val screen = if (asked?.hasRules == true) asked.aimed?.invoke() ?: asked else asked
+        if (aim == null || asked?.hasRules == true) onScreenCaptured(screen?.screen)
         val post = screen?.post
         post?.place?.takeUnless { screen.isLongInSight && screen.long != null }?.let(onPostFound)
         return when {
             screen == null || screen.items.isEmpty() -> ScreenReadResult.Unavailable(ScreenReadFailure.NoTextFound)
             post != null -> found(screen.long?.let { longPost(post, it) } ?: cleanedUp(wholeOf(post, screen)))
             screen.hasRules && isRulesOnly -> ScreenReadResult.Unavailable(ScreenReadFailure.NoPostFound)
-            postPicker.isReady -> picked(screen, onPostFound)
+            postPicker.isReady -> picked(screen, onPostFound, onScreenCaptured)
             else -> ScreenReadResult.Unavailable(ScreenReadFailure.PickerFailed(postPicker.finder, ServiceFailure.NoKey))
         }
     }
@@ -60,10 +63,11 @@ class PickedPostScreenTextReader @Inject constructor(
      * a comment or a review is short enough to have been read by then. On a page with many texts the picker can
      * name several, and only one of them is judged, so where that is waits for the page as well.
      */
-    private suspend fun picked(screen: ScreenText, onPostFound: (TextPlace) -> Unit): ScreenReadResult = coroutineScope {
+    private suspend fun picked(screen: ScreenText, onPostFound: (TextPlace) -> Unit, onScreenCaptured: (ReadScreen?) -> Unit): ScreenReadResult = coroutineScope {
         val hasEnough = AtomicBoolean()
         val finder = postPicker.finder
-        val page = async { screen.rest?.read(isEnough = hasEnough::get) }
+        val aimed = async { screen.aimed?.invoke()?.also { onScreenCaptured(it.screen) } ?: screen }
+        val page = async { aimed.await().rest?.read(isEnough = hasEnough::get) }
         val (picked, took) = measureTimedValue { postPicker.pick(screen) }
         picked.fold(
             ifError = {

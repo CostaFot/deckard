@@ -38,6 +38,8 @@ data class ScreenText(
     val long: PostReader? = null,
     val isLongInSight: Boolean = false,
     val screen: ReadScreen? = null,
+    val middle: Int = height / 2,
+    val aimed: (suspend () -> ScreenText)? = null,
 )
 
 /**
@@ -109,7 +111,14 @@ internal data class NodeText(
 
 /** The nodes of [app]'s window, parents before their children, on a display [width] by [height] pixels. */
 @Serializable
-internal data class ScreenNodes(val app: String, val width: Int, val height: Int, val nodes: List<NodeText>) {
+internal data class ScreenNodes(
+    val app: String,
+    val width: Int,
+    val height: Int,
+    val nodes: List<NodeText>,
+    val aimX: Int = width / 2,
+    val aimY: Int = height / 2,
+) {
 
     /** Without the ones that cannot be seen there. */
     val onScreen: List<NodeText> by lazy { nodes.filterNot { it.beyond } }
@@ -203,7 +212,8 @@ internal fun screenText(screen: ScreenNodes): ScreenText {
         items = pieces.map { ScreenTextItem(it.text.trim(), it.top, it.bottom, it.isWhole, it.nodes, it.inPage, it.place, it.isButton) },
         height = screen.height,
         hasRules = hasRules(screen.app),
-        post = postByRules(screen.app, pieces, middle = screen.height / 2),
+        post = postByRules(screen.app, pieces, middle = screen.aimY),
+        middle = screen.aimY,
     )
 }
 

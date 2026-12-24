@@ -18,7 +18,9 @@ import com.costafotiadis.common.di.ApplicationCoroutineScope
 import com.costafotiadis.logging.logDebug
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -162,24 +164,34 @@ class DeckardAccessibilityService : AccessibilityService() {
      * Copy the text out of the app window in front, or null when there isn't one to read. What was scrolled for
      * the last one has to be back where it was first.
      */
-    private suspend fun captureScreenText(): ScreenText? = withContext(Dispatchers.Default) {
+    private suspend fun captureScreenText(aim: Deferred<ScreenBox>?): ScreenText? = withContext(Dispatchers.Default) {
         awaitBack()
         val window = readWindow() ?: return@withContext null
+        val screen = textOf(window)
+        if (aim == null) return@withContext screen
+        val aimed = scope.async(Dispatchers.Default) {
+            window.aim = aim.await()
+            textOf(window)
+        }
+        screen.copy(aimed = aimed::await)
+    }
+
+    private fun textOf(window: WindowReader): ScreenText {
         val screen = screenText(window.nodes)
         val rest = PageReader { isEnough -> withContext(Dispatchers.Default) { window.readOnUntil(isEnough) } }
-        val long = screen.post?.list?.let { list -> PostReader { withContext(Dispatchers.Default) { readLong(window.nodeAt(list), window.nodes.bottomInSightOf(list)) } } }
-        screen.copy(rest = rest.takeIf { window.hasPage }, long = long, isLongInSight = !Still.isPossible, screen = ScreenInFront(this@DeckardAccessibilityService, window))
+        val long = screen.post?.list?.let { list -> PostReader { withContext(Dispatchers.Default) { readLong(window.nodeAt(list), window.nodes.bottomInSightOf(list), window.aimY) } } }
+        return screen.copy(rest = rest.takeIf { window.hasPage }, long = long, isLongInSight = !Still.isPossible, screen = ScreenInFront(this@DeckardAccessibilityService, window))
     }
 
     /**
      * All of the post in the middle of the [list], which is scrolled for it under a picture of the window. The
      * text is handed over as soon as it is there, and the list goes back while Pangram has a look at it.
      */
-    private suspend fun readLong(node: AccessibilityNodeInfo, bottom: Int): RulesPost? {
+    private suspend fun readLong(node: AccessibilityNodeInfo, bottom: Int, middle: Int): RulesPost? {
         val display = getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
         val list = LiveList(this, node, display.width(), display.height(), bottom, ::forgetLastRead)
         val first = list.read() ?: return null
-        val post = LongPost(list, first, entry = redditEntry(first.pieces, display.centerY()) ?: return null)
+        val post = LongPost(list, first, entry = redditEntry(first.pieces, middle) ?: return null)
         val still = Still(this, node.windowId)
         val start = SystemClock.elapsedRealtime()
         isScrolling.value = true
