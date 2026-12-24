@@ -144,6 +144,31 @@ class WebPageTest {
     }
 
     @Test
+    fun `says where the text is on the screen, without the others that were picked`() {
+        val page = browser(
+            box("section", box("section", prose("First"), *signed("jane")), box("section", prose("Second", words = 200), prose("Third", words = 200), *signed("john"))),
+            scrolledTo = "First",
+        )
+        val both = page.items.filter { it.text.startsWith("First") || it.text.startsWith("Second") }
+        val (first, second) = both
+
+        val judged = WebPage(page.nodes).wholeText(both, isAlone = true)?.place
+        assertEquals(TextPlace(ScreenBox(0, second.top, WIDTH, HEIGHT), goesOnBelow = true), judged)
+        assertEquals(TextPlace(ScreenBox(0, first.top, WIDTH, first.bottom)), WebPage(page.nodes).wholeText(listOf(first), isAlone = true)?.place)
+    }
+
+    @Test
+    fun `knows that a text starts above the screen and goes on below it, also when no paragraph of it is cut off`() {
+        val article = box("article", prose("First"), prose("Second"), *Array(5) { prose("Part $it") })
+        val top = browser(article, scrolledTo = "First")
+        val middle = browser(article, scrolledTo = "Second")
+        fun placeOf(page: SavedPage, start: String) = WebPage(page.nodes).wholeText(page.items.filter { it.text.startsWith(start) }, isAlone = true)?.place
+
+        assertEquals(listOf(false, true), placeOf(top, "First").let { listOf(it?.startsAbove, it?.goesOnBelow) })
+        assertEquals(listOf(true, true), placeOf(middle, "Second").let { listOf(it?.startsAbove, it?.goesOnBelow) })
+    }
+
+    @Test
     fun `does not take the two halves of an article for posts when there is a card with a date in each`() {
         val card = { title: String -> box("genericContainer", link(title, "$SITE/card"), text("staticText", "2 December 2026")) }
         val page = browser(
@@ -277,7 +302,7 @@ class WebPageTest {
             scrolledTo = "Second",
         )
 
-        val text = WebPage(page.nodes).wholeText(page.items.filter { it.text.startsWith("Second") }, isAlone = true)
+        val text = WebPage(page.nodes).wholeText(page.items.filter { it.text.startsWith("Second") }, isAlone = true)?.text
 
         assertTrue(text, text.orEmpty().startsWith("It says on this page that it rained for most of the day\n\n"))
     }
@@ -299,7 +324,7 @@ class WebPageTest {
             scrolledTo = "July",
         )
 
-        val text = WebPage(page.nodes).wholeText(page.items.take(1), isAlone = true)
+        val text = WebPage(page.nodes).wholeText(page.items.take(1), isAlone = true)?.text
 
         assertTrue(text, text.orEmpty().startsWith("July 2013 It was made for Android phones, of which there were many"))
     }
@@ -373,6 +398,8 @@ class WebPageTest {
     /** How each piece of the text starts that the one starting with [picked] is part of. */
     private fun SavedPage.whole(picked: String, isAlone: Boolean): List<String> =
         WebPage(nodes).wholeText(items.filter { it.text.startsWith(picked) }, isAlone).starts()
+
+    private fun PageText?.starts(): List<String> = this?.text.starts()
 
     private fun String?.starts(): List<String> = orEmpty().split("\n\n").starts()
 

@@ -320,7 +320,9 @@ key does not go through `DeckardVoice`: somebody is there to put something right
   qualifiers in `di/ScreenTextModule.kt`. It says two things before it is done. `onScreenCaptured` is the moment
   **he may be seen**, and not before: a reader that takes a picture of the screen (none does now, COS-455 may)
   would have him in it. `onPostFound` is where the post is (`TextPlace`), which is known long before all of the
-  text is, so he can climb up to it while Claude and Pangram are still busy.
+  text is, so he can climb up to it while Claude and Pangram are still busy. On a web page it waits for the rest of
+  the page, which is mostly there before Claude's answer and was never more than half a second behind it: Claude can
+  name several texts there, and he is to mark the one that is judged (`PageText.place`).
 - **`PickedPostScreenTextReader`** (`@PickedPostScreenText`, **in use**) works in steps, and which one
   does what is the design:
     1. `DeckardAccessibilityService` copies the nodes of the front app window (`WindowReader`), and

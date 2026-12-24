@@ -57,15 +57,18 @@ class PickedPostScreenTextReaderTest {
     }
 
     @Test
-    fun `says where the text of a page is when Claude could not name any of it`() = runTest {
-        val onScreen = listOf(
-            ScreenTextItem("Menu", 0, 5, inPage = true, place = PLACE.copy(text = ScreenBox(0, 0, 100, 5))),
-            ScreenTextItem(PARAGRAPHS[1], 10, 90, inPage = true, place = PLACE),
-        )
-        givenScreen(ANY_APP.copy(items = onScreen, rest = PageReader { PAGE }))
-        picker.picked = Result.Success(PickedText(emptyList(), isAlone = false))
+    fun `says where the text of a page is that gets judged, and not where all is that Claude picked`() = runTest {
+        givenScreen(ANY_APP.copy(rest = PageReader { PAGE.also { order += "read on" } }))
+        val (notice, text) = PARAGRAPHS.take(2).mapIndexed { i, paragraph -> ScreenTextItem(paragraph, 0, 90, nodes = listOf(i + 1), place = PLACE) }
 
-        assertEquals(listOf("captured", "released", "asked about the screen", "found at 10"), orderOfReading())
+        picker.picked = Result.Success(PickedText(listOf(text), isAlone = true, listOf(notice)))
+        assertEquals("found at 30", orderOfReading().last())
+
+        picker.picked = Result.Success(PickedText(emptyList(), isAlone = false, listOf(notice)))
+        assertEquals("found at 30", orderOfReading().last())
+
+        picker.picked = Result.Success(PickedText(listOf(ScreenTextItem("On no page", 0, 90, nodes = listOf(9), place = PLACE)), isAlone = true))
+        assertEquals("found at 10", orderOfReading().last())
     }
 
     @Test

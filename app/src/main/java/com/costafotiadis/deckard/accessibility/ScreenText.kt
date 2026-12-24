@@ -301,31 +301,30 @@ private class TextReader(private val screen: ScreenNodes) {
             row = row,
             isPicture = isPicture,
             isWhole = isReview(screen.app),
-            place = place(row, scrolledIn),
+            place = place(screen, row, scrolledIn),
         )
     }
-
-    /**
-     * Where this is on the screen, in the entry [row] of a list if it is in one. An app only says where the part of
-     * a text is that is not cut off, so that is told from the edges of what it is [scrolledIn], or by a node that
-     * describes more than it draws. A browser says where all of it would be.
-     */
-    private fun NodeText.place(row: ListRow?, scrolledIn: NodeText?): TextPlace {
-        val box = ScreenBox(left, top, right, bottom).onScreen()
-        return TextPlace(
-            text = box,
-            whole = row?.takeUnless { it.isPage }?.let { ScreenBox(it.left, it.top, it.right, it.bottom).onScreen() } ?: box,
-            startsAbove = pageTop < box.top || scrolledIn != null && scrolledIn.above && top <= scrolledIn.top,
-            goesOnBelow = pageBottom > box.bottom || scrolledIn != null && scrolledIn.below && bottom >= scrolledIn.bottom ||
-                !text.isNullOrBlank() && longerText() == description,
-        )
-    }
-
-    private fun ScreenBox.onScreen() =
-        ScreenBox(left.coerceIn(0, screen.width), top.coerceIn(0, screen.height), right.coerceIn(0, screen.width), bottom.coerceIn(0, screen.height))
 
     private fun NodeText.isOnScreen(): Boolean = readable && bottom > top && bottom > 0 && top < screen.height &&
         right > left && right > 0 && left < screen.width
+}
+
+/**
+ * Where this is on the [screen], in the entry [row] of a list if it is in one. An app only says where the part of
+ * a text is that is not cut off, so that is told from the edges of what it is [scrolledIn], or by a node that
+ * describes more than it draws. A browser says where all of it would be.
+ */
+internal fun NodeText.place(screen: ScreenNodes, row: ListRow? = null, scrolledIn: NodeText? = null): TextPlace {
+    fun ScreenBox.onScreen() =
+        ScreenBox(left.coerceIn(0, screen.width), top.coerceIn(0, screen.height), right.coerceIn(0, screen.width), bottom.coerceIn(0, screen.height))
+    val box = ScreenBox(left, top, right, bottom).onScreen()
+    return TextPlace(
+        text = box,
+        whole = row?.takeUnless { it.isPage }?.let { ScreenBox(it.left, it.top, it.right, it.bottom).onScreen() } ?: box,
+        startsAbove = pageTop < box.top || scrolledIn != null && scrolledIn.above && top <= scrolledIn.top,
+        goesOnBelow = pageBottom > box.bottom || scrolledIn != null && scrolledIn.below && bottom >= scrolledIn.bottom ||
+            !text.isNullOrBlank() && longerText() == description,
+    )
 }
 
 /**
