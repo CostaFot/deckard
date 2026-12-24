@@ -75,7 +75,7 @@ internal class VisitOnScreen(
         windows.put(stage.also(own), area, isTouchable = !windows.isTrusted)
         him.contentDescription = windows.context.getString(R.string.tap_him)
         windows.put(him, edgeBody(page.center.y, u), isTouchable = true)
-        if (windows.isTrusted) windows.put(word, Rect(0f, 0f, 1f, 1f), isTouchable = false)
+        putWordNowhere()
     }
 
     /** The text is at this [place]. */
@@ -143,11 +143,19 @@ internal class VisitOnScreen(
         val post = visit.post?.takeIf { visit.isAtPost }
         val body = post?.let { footing(it, page, u).body } ?: edgeBody(page.center.y, u)
         windows.put(him, body, isTouchable = !isOutOfTheWay && (!isLeaving || !visit.isAtPost))
-        if (post == null) return windows.put(word, Rect(0f, 0f, 1f, 1f), isTouchable = false)
+        if (post == null) return putWordNowhere()
         val label = (visit.answer as? Answer.Judged)?.verdict?.label ?: return
         val written = windows.context.getString(label.word)
         windows.put(word, wordArea(written, post, page, u), isTouchable = !isOutOfTheWay && !isLeaving)
         word.contentDescription = written
+    }
+
+    /**
+     * The window over the word is there before there is a word, or it would lie over what he says when that is up
+     * already, and take the taps meant for it. He writes nothing when his windows are not trusted.
+     */
+    private fun putWordNowhere() {
+        if (windows.isTrusted) windows.put(word, Rect(0f, 0f, 1f, 1f), isTouchable = false)
     }
 
     /** A tap starts with a touch outside the bubble, and when that has closed it already the tap was not for opening it. */
