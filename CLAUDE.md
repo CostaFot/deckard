@@ -475,6 +475,7 @@ key does not go through `DeckardVoice`: somebody is there to put something right
       makes it stay (`hold`), and only while that line is out of sight. "Sync to video" is there exactly as long as it stays.
     - A step goes on by all of the list, so what is there after it need not have a line in common with what was before. That is why
       the lines are read **while it moves** as well. Waiting for it to stop made it slower and lost lines.
+    - It says that it ends only a moment after it got there, so the last look at it counts even when nothing moved.
     - Near the start it is taken back by a finger and in small steps. Further than its start, an older YouTube closes the panel.
     - The button to the transcript can come later than the rest of the description, so that is gone over twice before he says there is none. It is
       known by its name, in any language that has something like "transcri" or "transkri" in it. Others are not found (COS-666).
@@ -482,8 +483,8 @@ key does not go through `DeckardVoice`: somebody is there to put something right
     - The window lives on in a corner when somebody goes home, so `isInUse` is what tells that they left.
     - `uiautomator dump`, and with it `scripts/deckard dismiss`, switches the service off, and then the transcript stays open. A finger on
       *Off you go* does not.
-- It reads 200 words a second and more, up to the limit in the settings and for 25 seconds at most. A whole video of 18 minutes takes 15 to
-  20 seconds. When there is more, he says that it was not all of it. **YouTube's own API gives captions only to whoever owns the
+- It reads 200 words a second and more, up to the limit in the settings and for 25 seconds at most. A whole video of 18 minutes takes 17 to
+  22 seconds. When there is more, he says that it was not all of it. **YouTube's own API gives captions only to whoever owns the
   video**, and fetching them some other way is against its terms and gets blocked. On 2026-12-25 Pangram got 6 of 6 captions right, by AI and
   by people, with and without punctuation, for 60 cents.
 - **`scripts/check-picker` scores all of this** on 280 saved screens, by running the app's own

@@ -106,7 +106,7 @@ its place, either way.
 
 On YouTube he judges what is said in a video. Open one, and double tap his hat while the title is on the
 screen. He opens the transcript, reads all of it, closes it again and marks the title. The video goes on
-playing meanwhile. An 18 minute video takes him 15 to 20 seconds, and before Android 14 you can watch him do it.
+playing meanwhile. An 18 minute video takes him about 20 seconds, and before Android 14 you can watch him do it.
 
 - Ten minutes of talking are about 1,500 words, so that is about 75¢ with Pangram. The limit below goes for videos too.
 - A video without a transcript he can't judge, and he says so. In Shorts and in full screen there is none to open.

@@ -114,7 +114,8 @@ private enum class Shown { Page, Description, Transcript }
 /**
  * A video that is at line [at] and goes on playing. Its transcript goes to the line that is being said with every new one, unless a
  * finger has moved it to where that is out of sight, and that is forgotten when the line comes by. A step of a screen takes 250 ms.
- * The description has the button to the transcript near its end, some time [after][buttonAfter] it was opened. The transcript may
+ * That this is the end it only says a moment after it got there. The description has the button to the transcript near its end,
+ * some time [after][buttonAfter] it was opened. The transcript may
  * [hide where it starts][hidesItsStart], by not staying where the field above it can be seen, or
  * [close][closesAtStart] when it is sent past that.
  */
@@ -236,7 +237,7 @@ private class FakeVideo(
             val top = TOP + tops[line] - position
             TextPiece("${timeOf(line)} ${said[line]}", top.coerceAtLeast(TOP), (top + heights[line]).coerceAtMost(TOP + HEIGHT_OF_LIST), listOf(line))
         }
-        return VideoScreen.Transcript(LIST, lines, goesOnAbove = position > 0, goesOnBelow = position < end, FOLLOW.takeIf { isHeld }, BACK, CLOSE)
+        return VideoScreen.Transcript(LIST, lines, goesOnAbove = position > 0, goesOnBelow = position < end || sent.elapsedNow() < 300.milliseconds, FOLLOW.takeIf { isHeld }, BACK, CLOSE)
     }
 
     private fun timeOf(line: Int): String {

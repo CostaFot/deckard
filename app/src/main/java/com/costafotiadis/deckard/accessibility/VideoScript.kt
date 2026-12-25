@@ -159,7 +159,7 @@ internal class ScriptReader(
 
     /** Goes on to the next lines, or back to the ones before, or says null when there is no getting to them. */
     private suspend fun next(from: VideoScreen.Transcript, down: Boolean): VideoScreen.Transcript? {
-        val held = if (!down && ++stepsUp in STEPS_TO_HOLD_AT) hold(from) else from
+        val held = if (!down && !from.isInFirstMinute && ++stepsUp in STEPS_TO_HOLD_AT) hold(from) else from
         return step(held, down)?.let { closeGap(it, down) }
     }
 
@@ -197,7 +197,7 @@ internal class ScriptReader(
         val there = waitFor(ANSWERS_WITHIN) {
             val now = it as? VideoScreen.Transcript ?: return@waitFor false
             looksAtRest = if (now.isLike(last)) looksAtRest + 1 else 0
-            if (looksAtRest == 0) add(now)
+            add(now)
             last = now
             if (now.isLike(from)) isByFinger && looksAtRest > 1 else looksAtRest > 0 || now.lines.count { line -> from.lines.any { line.text == it.text } } <= 1
         } as? VideoScreen.Transcript ?: return null
