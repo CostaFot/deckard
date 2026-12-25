@@ -2,7 +2,7 @@
     <!-- Read from the manifest and accessibility_service_config.xml, not from Kotlin. -->
     <string name="share_to_deckard_label">Judge with Deckard</string>
     <string name="accessibility_service_label">Deckard screen context</string>
-    <string name="accessibility_service_description">When you double tap Deckard\'s hat, or hold it to circle a text, copies the text in front of you, the part past the edges of the screen as well, so he can find the post you\'re looking at. A long post on Reddit he has to scroll through, and he puts it back where it was. The start and end of each piece of text go to Claude, or to the AI you picked instead, and the post goes to Pangram. Nothing is read until you ask.</string>
+    <string name="accessibility_service_description">When you double tap Deckard\'s hat, or hold it to circle a text, copies the text in front of you, the part past the edges of the screen as well, so he can find the post you\'re looking at. A long post on Reddit he has to scroll through, and he puts it back where it was. On YouTube he opens the transcript of the video in front of you, goes through it and closes it again. The start and end of each piece of text go to Claude, or to the AI you picked instead, and the post, or what is said in the video, goes to Pangram. Nothing is read until you ask.</string>
 
     <!--
       Deckard's voice. Named by DeckardVoice, which is the only file that decides which of these he
@@ -21,6 +21,9 @@
     <string name="voice_no_accessibility_service">You haven\'t let me read the screen yet. Until you do, I\'m decoration.</string>
     <string name="voice_no_text_found">Not a word on this screen. Nothing to weigh.</string>
     <string name="voice_no_post_found">Plenty of words here. None of them a post.</string>
+    <string name="voice_no_video_found">On YouTube I judge what a video says. Open one, and call me while its title is on the screen.</string>
+    <string name="voice_no_transcript">This video has no transcript, and I don\'t read lips.</string>
+    <string name="voice_transcript_out_of_reach">I went for the transcript and it never came up. Call me again.</string>
     <string name="voice_no_finder">I need a Claude key or another AI to tell the post from the furniture. Give me one in the app.</string>
     <string name="voice_finder_key_lost">I can\'t get at the key for %1$s any more. Give it to me again in the app.</string>
     <string name="voice_picker_unreachable">I asked which of this was the post. Nobody answered.</string>
@@ -46,6 +49,7 @@
     <string name="said_read">Pangram %1$s read %2$,d words.</string>
     <string name="said_read_start">Pangram %1$s read only the first %2$,d of %3$,d words.</string>
     <string name="said_read_part">Pangram %1$s read only the %2$,d words on the screen, not the whole post.</string>
+    <string name="said_read_part_of_video">Pangram %1$s read %2$,d words of what is said, not the whole video.</string>
     <string name="said_confidence">%1$s confidence.</string>
     <string name="said_full_analysis">Full analysis</string>
     <string name="said_copy_link">Copy link</string>
@@ -83,7 +87,7 @@
     <string name="settings_title">What you can change</string>
     <string name="settings_back">Back to setup</string>
     <string name="settings_find_title">How I find the text</string>
-    <string name="settings_find_detail">I know my way around Reddit, LinkedIn and Gmail. In any other app I need %1$s, whatever you pick here.</string>
+    <string name="settings_find_detail">I know my way around Reddit, LinkedIn and Gmail, and the videos on YouTube. Anywhere else I need %1$s, whatever you pick here.</string>
     <string name="settings_find_rules">Rules only</string>
     <string name="settings_find_rules_detail">Instant. Nothing goes to %1$s.</string>
     <string name="settings_find_rules_and_finder">Rules, then %1$s</string>
@@ -106,7 +110,7 @@
     <string name="keys_title">Your keys</string>
     <string name="keys_detail">I have no accounts of my own. I work on yours, and they charge you directly. A key is stored on this phone, encrypted, and goes to nobody but the service it is for.</string>
     <string name="keys_pangram_detail">Judges the text, so I can\'t do without it. About 5¢ for every 100 words.</string>
-    <string name="keys_claude_detail">Finds the post among everything else on your screen. Without it, or another AI in its place, I only work in Reddit, LinkedIn and Gmail. A cent lasts for dozens of screens. It has to be an API key: a Claude subscription won\'t work.</string>
+    <string name="keys_claude_detail">Finds the post among everything else on your screen. Without it, or another AI in its place, I only work in Reddit, LinkedIn and Gmail, and on YouTube videos. A cent lasts for dozens of screens. It has to be an API key: a Claude subscription won\'t work.</string>
     <string name="keys_get">Get a key</string>
     <string name="keys_saved">Saved. It ends in %1$s.</string>
     <string name="keys_built_in">Built in, from local.properties.</string>

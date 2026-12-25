@@ -162,8 +162,9 @@ class SavedScreensTest {
         val text = if (at == null) screen.text else screen.text.copy(aimed = { textOf(screen.nodes.copy(pointedAt = at)) })
         val capturer = ScreenTextCapturer().apply { setHandler { text } }
         val store = mockk<FindModeStore> { every { selected } returns MutableStateFlow(mode) }
+        val limits = mockk<CheckLimitStore> { every { selected } returns MutableStateFlow(CheckLimit.Unlimited) }
         var place: TextPlace? = null
-        return when (val result = PickedPostScreenTextReader(capturer, picker, store).read(onPostFound = { place = it }) {}) {
+        return when (val result = PickedPostScreenTextReader(capturer, picker, store, limits).read(onPostFound = { place = it }) {}) {
             is ScreenReadResult.Text -> Found(result.value, place)
             is ScreenReadResult.Unavailable -> Found("", place = null)
         }

@@ -1,6 +1,7 @@
 package com.costafotiadis.deckard.accessibility
 
 import android.accessibilityservice.AccessibilityService
+import android.graphics.Rect
 import android.os.Build
 import android.view.SurfaceControl
 import androidx.annotation.ChecksSdkIntAtLeast
@@ -14,9 +15,10 @@ import kotlin.coroutines.resume
 /**
  * A picture of a window that lies over it, so that nobody has to watch what goes on in there. It is a part of
  * that window: it goes when the window does, and Deckard is still on top. Before Android 14 a service can't do
- * that, and an app can say no to pictures of itself. Then there is nothing over the window.
+ * that, and an app can say no to pictures of itself. Then there is nothing over the window. The part of it above
+ * [from] is left as it is, such as a video that goes on playing.
  */
-internal class Still(private val service: AccessibilityService, private val windowId: Int) {
+internal class Still(private val service: AccessibilityService, private val windowId: Int, private val from: Int = 0) {
 
     private var picture: SurfaceControl? = null
 
@@ -29,6 +31,7 @@ internal class Still(private val service: AccessibilityService, private val wind
         service.attachAccessibilityOverlayToWindow(windowId, surface)
         suspendCancellableCoroutine { continuation ->
             SurfaceControl.Transaction().setBuffer(surface, shot.hardwareBuffer).setVisibility(surface, true)
+                .setCrop(surface, Rect(0, from, shot.hardwareBuffer.width, shot.hardwareBuffer.height))
                 .addTransactionCommittedListener(Dispatchers.Default.asExecutor()) { continuation.resume(Unit) }
                 .apply()
         }

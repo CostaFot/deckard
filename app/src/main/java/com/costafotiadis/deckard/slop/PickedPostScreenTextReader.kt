@@ -9,6 +9,8 @@ import com.costafotiadis.deckard.accessibility.ScreenPoint
 import com.costafotiadis.deckard.accessibility.ScreenText
 import com.costafotiadis.deckard.accessibility.ScreenTextCapturer
 import com.costafotiadis.deckard.accessibility.TextPlace
+import com.costafotiadis.deckard.accessibility.VideoInFront
+import com.costafotiadis.deckard.accessibility.VideoScript
 import com.costafotiadis.deckard.accessibility.WebPage
 import com.costafotiadis.deckard.net.ServiceFailure
 import com.costafotiadis.deckard.net.toServiceFailure
@@ -29,12 +31,15 @@ import kotlin.time.measureTimedValue
  * whether a [PostPicker] goes over it as well. Any other app is the picker's from the start. With
  * [FindMode.Rules] nothing from an app that has rules is ever shown to the picker, not even a screen
  * the rules can make nothing of: that is what the setting promises, and one of those apps is email.
+ *
+ * With a video in front it is what is said in there that counts ([VideoInFront]), and nobody has to be asked about that.
  */
 @Singleton
 class PickedPostScreenTextReader @Inject constructor(
     private val screenTextCapturer: ScreenTextCapturer,
     private val postPicker: PostPicker,
     private val findModeStore: FindModeStore,
+    private val checkLimitStore: CheckLimitStore,
 ) : ScreenTextReader {
 
     override suspend fun read(aim: Deferred<ScreenPoint>?, onPostFound: (TextPlace) -> Unit, onScreenCaptured: (ReadScreen?) -> Unit): ScreenReadResult {
@@ -43,12 +48,35 @@ class PickedPostScreenTextReader @Inject constructor(
         }
         val captured = screenTextCapturer.capture(aim)
         onScreenCaptured(captured?.screen)
-        val screen = if (captured?.hasRules == true) captured.aimed?.read() ?: captured else captured
+        val screen = if (captured?.hasRules == true || captured?.video != null) captured.aimed?.read() ?: captured else captured
+        screen?.video?.let { return scriptOf(it, onPostFound) }
+        val result = readPost(screen, onPostFound)
+        return if (screen?.isForVideos == true && result.isNothing) ScreenReadResult.Unavailable(ScreenReadFailure.NoVideoFound) else result
+    }
+
+    /** Whether this comes down to there being nothing to judge. The title of another video is as good as nothing. */
+    private val ScreenReadResult.isNothing: Boolean
+        get() = when (this) {
+            is ScreenReadResult.Text -> wordCount(value) < MIN_WORDS_TO_DETECT
+            is ScreenReadResult.Unavailable -> reason == ScreenReadFailure.NoTextFound || reason == ScreenReadFailure.NoPostFound
+        }
+
+    /** What is said in the [video]. No more of it is read than will be judged, since that takes longer than anything else here. */
+    private suspend fun scriptOf(video: VideoInFront, onPostFound: (TextPlace) -> Unit): ScreenReadResult {
+        video.place?.takeUnless { video.isInSight }?.let(onPostFound)
+        return when (val script = video.script.read(enough = checkLimitStore.selected.value.words ?: Int.MAX_VALUE)) {
+            is VideoScript.Found -> ScreenReadResult.Text(script.text, PartOf.Video.takeUnless { script.isWhole })
+            VideoScript.Missing -> ScreenReadResult.Unavailable(ScreenReadFailure.NoTranscript)
+            VideoScript.OutOfReach -> ScreenReadResult.Unavailable(ScreenReadFailure.TranscriptOutOfReach)
+        }
+    }
+
+    private suspend fun readPost(screen: ScreenText?, onPostFound: (TextPlace) -> Unit): ScreenReadResult {
         val post = screen?.post
         post?.place?.takeUnless { screen.isLongInSight && screen.long != null }?.let(onPostFound)
         return when {
             screen == null || screen.items.isEmpty() -> ScreenReadResult.Unavailable(ScreenReadFailure.NoTextFound)
-            post != null -> screen.long?.let { longPost(post, it) }?.let(::found) ?: found(cleanedUp(wholeOf(post, screen)), isPart = screen.long != null)
+            post != null -> screen.long?.let { longPost(post, it) }?.let(::found) ?: found(cleanedUp(wholeOf(post, screen)), partOf = PartOf.Post.takeIf { screen.long != null })
             screen.hasRules && isRulesOnly -> ScreenReadResult.Unavailable(ScreenReadFailure.NoPostFound)
             postPicker.isReady -> picked(screen, onPostFound)
             else -> ScreenReadResult.Unavailable(ScreenReadFailure.PickerFailed(postPicker.finder, ServiceFailure.NoKey))
@@ -148,8 +176,8 @@ class PickedPostScreenTextReader @Inject constructor(
         return if (isAskedAbout(post)) postPicker.findExtras(post.pieces).fold(ifError = { byRules }, ifSuccess = { it.toSet() }) else byRules
     }
 
-    private fun found(text: String, isPart: Boolean = false): ScreenReadResult =
-        if (text.isBlank()) ScreenReadResult.Unavailable(ScreenReadFailure.NoPostFound) else ScreenReadResult.Text(text, isPart)
+    private fun found(text: String, partOf: PartOf? = null): ScreenReadResult =
+        if (text.isBlank()) ScreenReadResult.Unavailable(ScreenReadFailure.NoPostFound) else ScreenReadResult.Text(text, partOf)
 
     private companion object {
         const val LONG_PIECE_WORDS = 20

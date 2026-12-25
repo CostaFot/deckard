@@ -27,7 +27,8 @@ data class ScreenTextItem(
  * [hasRules] says whether it is from an app Deckard has rules for, and then [post] is what they found.
  * With a page in front that has all of itself to read, [rest] is for what is past the edges of the screen, and
  * with a post that has to be scrolled to be read, [long] is, which can be seen to go on if it [isLongInSight].
- * Anything else about it is asked of the [screen].
+ * With a [video] in front there may be no text at all, and what is said in it is what counts. An app that is there
+ * [for videos][isForVideos] has little else to judge. Anything else about it is asked of the [screen].
  *
  * The text that is meant is the one [middle] pixels down. That is halfway, unless somebody is still pointing at another one.
  * Then this is [aimed] at what they pointed at once they have, and everything but [items] comes from there.
@@ -40,6 +41,8 @@ data class ScreenText(
     val rest: PageReader? = null,
     val long: PostReader? = null,
     val isLongInSight: Boolean = false,
+    val video: VideoInFront? = null,
+    val isForVideos: Boolean = false,
     val screen: ReadScreen? = null,
     val middle: Int = height / 2,
     val aimed: AimedReader? = null,
@@ -61,6 +64,17 @@ fun interface AimedReader {
 /** Reads all of [ScreenText.post] by scrolling through it, or says null when that did not work out. */
 fun interface PostReader {
     suspend fun read(): RulesPost?
+}
+
+/**
+ * A video that is playing, with its title at this [place] unless something lies over that. Going through the [script] can
+ * be seen if it [isInSight].
+ */
+data class VideoInFront(val place: TextPlace?, val isInSight: Boolean, val script: VideoScriptReader)
+
+/** Reads what is said in a video, until there is no more of it or a bit more than [enough][read] words. */
+fun interface VideoScriptReader {
+    suspend fun read(enough: Int): VideoScript
 }
 
 /**
@@ -231,6 +245,7 @@ internal fun screenText(screen: ScreenNodes): ScreenText {
         height = screen.height,
         hasRules = hasRules(screen.app),
         post = postByRules(screen.app, pieces, middle = screen.middle.y, isPointedAt = screen.pointedAt != null),
+        isForVideos = screen.isOnYouTube,
         middle = screen.middle.y,
     )
 }

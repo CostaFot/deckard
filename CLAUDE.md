@@ -7,7 +7,7 @@
 
 **deckard** — an Android **AI-slop detector**. An old wizard called Deckard lives in a system
 overlay over every app; calling him finds the post on the current screen, has Pangram judge whether it is
-AI-generated "slop", and has him mark it up with a red pencil. The text comes from the app in front through
+AI-generated "slop", and has him mark it up with a red pencil. Of a video on YouTube he judges what is said in it. The text comes from the app in front through
 the accessibility service, Claude Haiku (or another AI somebody set up) says which of it is the post, and the
 post goes to Pangram.
 
@@ -223,7 +223,8 @@ the top edge, and the pencil follows the lines until the verdict is there. Then 
   and `answered` put off a moment he has not had the time for.
 - **What he writes** (`pencil/Marks.kt`): a stroke through what a machine wrote, a tick at what a person wrote,
   a wavy line next to what they wrote together, and *Slop*, *Mixed* or *Human* across the bottom corner. A
-  mixture gets a mark for each of its parts, everything else one for the whole text. He writes only letters
+  mixture gets a mark for each of its parts, everything else one for the whole text. Under a text of a line or two, such as the title
+  of a video, the word goes below it: written across, the stroke through the title made *Stop* of *Slop*. He writes only letters
   that `Lettering.kt` has, so **a new word needs its letters first** (`MarksTest` fails without them).
 - **He keeps the rest to himself** until he or the word is tapped: his line, the human share, the full
   analysis, the link, Off you go (`WhatHeSays.kt`). With nothing to write, or no page to write it on, he says it
@@ -465,6 +466,26 @@ key does not go through `DeckardVoice`: somebody is there to put something right
           (`ScreenReadResult.Text.isPart`), and he says without being asked that it was not the whole post.
 - **Whoever is asked is called the finder** (`slop/Finder`), and everything here that says Claude goes for
   another AI as well (see *Another AI* below). `ChosenPostPicker` passes a question on to whichever is in force.
+- **On YouTube what counts is what is said in the video** (COS-459), and neither the rules nor Claude have a say in that. `videoScreen()`
+  (`accessibility/VideoScreen.kt`) knows the page of a video, its description and its transcript by how they are built, since YouTube names none of its views.
+  `ScriptReader` opens the one from the other, goes through the transcript and closes what it opened, all under a `Still` that starts below the
+  video, which goes on playing. What makes that hard:
+    - Only the four or five lines on the screen are there. Each comes whole, after when it is said ("1 minute, 7 seconds").
+    - **The list goes back to the line that is being said whenever a new one is**, also when it was scrolled by a service. Only a finger
+      makes it stay (`hold`), and only while that line is out of sight. "Sync to video" is there exactly as long as it stays.
+    - A step goes on by all of the list, so what is there after it need not have a line in common with what was before. That is why
+      the lines are read **while it moves** as well. Waiting for it to stop made it slower and lost lines.
+    - Near the start it is taken back by a finger and in small steps. Further than its start, an older YouTube closes the panel.
+    - The button to the transcript can come later than the rest of the description, so that is gone over twice before he says there is none. It is
+      known by its name, in any language that has something like "transcri" or "transkri" in it. Others are not found (COS-666).
+    - A panel is closed by its own button. Going back would close what he says, when that is open.
+    - The window lives on in a corner when somebody goes home, so `isInUse` is what tells that they left.
+    - `uiautomator dump`, and with it `scripts/deckard dismiss`, switches the service off, and then the transcript stays open. A finger on
+      *Off you go* does not.
+- It reads 200 words a second and more, up to the limit in the settings and for 25 seconds at most. A whole video of 18 minutes takes 15 to
+  20 seconds. When there is more, he says that it was not all of it. **YouTube's own API gives captions only to whoever owns the
+  video**, and fetching them some other way is against its terms and gets blocked. On 2026-12-25 Pangram got 6 of 6 captions right, by AI and
+  by people, with and without punctuation, for 60 cents.
 - **`scripts/check-picker` scores all of this** on 280 saved screens, by running the app's own
   code on them (`SavedScreensTest`) and asking Claude three times about each: 279 came out right
   every time on 2026-12-24, half of the answers in under 0.7 s, for under ten cents. On the ones
@@ -482,8 +503,10 @@ key does not go through `DeckardVoice`: somebody is there to put something right
   it listens to events only while it scrolls a list and while he is at a post, so nothing else would tell it
   that the screen has changed. Gmail leaves the body of an email out until it is scrolled, and hands it over when
   asked for that view by its id.
-- **Some apps hand over nothing.** YouTube exposes the names and buttons around its comments and not
-  the comments, not even in hidden nodes. No prompt can fix that; it takes a screenshot (COS-455).
+- **Some apps hand over nothing**, and no prompt can fix that; it takes a screenshot (COS-455). **Some only say more to a
+  service that listens for events.** This one mostly doesn't, and to it YouTube leaves out the title of a video and what is in the
+  comments. While he is at a post it does listen, and then YouTube has all of that and calls more things a button. So a screen can look one
+  way on the first double tap and another on the second. Whether other apps do the same has not been tried (COS-665).
   Android does it too: while an app has a menu or a tip open that takes every touch, it lists only
   that window, and what is under it cannot be read until it is closed.
 - `DetectSlopUseCase.prepare()` runs Pangram's model check and opens the connection while Claude is

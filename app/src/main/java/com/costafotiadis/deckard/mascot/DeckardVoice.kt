@@ -81,6 +81,9 @@ object DeckardVoice {
         is ScreenReadFailure.PickerFailed -> letDownBy(failure.finder, failure.why)
         ScreenReadFailure.NoTextFound -> TextResource.simple(R.string.voice_no_text_found)
         ScreenReadFailure.NoPostFound -> TextResource.simple(R.string.voice_no_post_found)
+        ScreenReadFailure.NoVideoFound -> TextResource.simple(R.string.voice_no_video_found)
+        ScreenReadFailure.NoTranscript -> TextResource.simple(R.string.voice_no_transcript)
+        ScreenReadFailure.TranscriptOutOfReach -> TextResource.simple(R.string.voice_transcript_out_of_reach)
     }
 
     private fun letDownByDetector(why: ServiceFailure): TextResource = letDown(

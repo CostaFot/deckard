@@ -143,7 +143,7 @@ class DeckardAccessibilityService : AccessibilityService() {
         val list = scrolling
         if (list != null) {
             list.onScrolled(event)
-        } else if (event.eventTime > backAt + LATE_MILLIS) {
+        } else if (!isScrolling.value && event.eventTime > backAt + LATE_MILLIS) {
             events.tryEmit(AccessibilityEvent(event))
         }
     }
@@ -163,6 +163,10 @@ class DeckardAccessibilityService : AccessibilityService() {
     suspend fun awaitBack() {
         isScrolling.first { !it }
     }
+
+    /** Whether no other app has been opened since this [window] was read, not even one that leaves some of it to be seen. */
+    internal fun isInUse(window: WindowReader): Boolean =
+        windows.none { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.isFocused && it.id != window.id }
 
     /** The same window as it is now, or null when it is gone. */
     internal fun readAgain(window: WindowReader): WindowReader? {
@@ -200,11 +204,23 @@ class DeckardAccessibilityService : AccessibilityService() {
         val screen = screenText(window.nodes)
         val rest = PageReader { isEnough -> withContext(Dispatchers.Default) { window.readOnUntil(isEnough) } }
         val long = screen.post?.list?.let { list -> PostReader { withContext(Dispatchers.Default) { readLong(window.nodeAt(list), window.nodes.bottomInSightOf(list), window.middle.y) } } }
-        return screen.copy(rest = rest.takeIf { window.hasPage }, long = long, isLongInSight = !Still.isPossible, screen = ScreenInFront(this@DeckardAccessibilityService, window))
+        return screen.copy(
+            rest = rest.takeIf { window.hasPage },
+            long = long,
+            isLongInSight = !Still.isPossible,
+            video = videoIn(window),
+            screen = ScreenInFront(this@DeckardAccessibilityService, window),
+        )
+    }
+
+    private fun videoIn(window: WindowReader): VideoInFront? {
+        val screen = window.nodes.videoScreen()?.takeIf { it !is VideoScreen.OtherPanel } ?: return null
+        val place = (screen as? VideoScreen.Page)?.let(window.nodes::placeOf)
+        return VideoInFront(place, isInSight = !Still.isPossible) { enough -> withContext(Dispatchers.Default) { readScript(window, screen, enough) } }
     }
 
     /**
-     * All of the post in the [list] that is [middle] pixels down, which is scrolled for it under a picture of the window. The
+     * All of the post in the [list][node] that is [middle] pixels down, which is scrolled for it under a picture of the window. The
      * text is handed over as soon as it is there, and the list goes back while Pangram has a look at it.
      */
     private suspend fun readLong(node: AccessibilityNodeInfo, bottom: Int, middle: Int): RulesPost? {
@@ -212,23 +228,44 @@ class DeckardAccessibilityService : AccessibilityService() {
         val list = LiveList(this, node, display.width(), display.height(), bottom, ::forgetLastRead)
         val first = list.read() ?: return null
         val post = LongPost(list, first, entry = redditEntry(first.pieces, middle) ?: return null)
-        val still = Still(this, node.windowId)
+        scrolling = list
+        return underStill(Still(this, node.windowId), goBack = post::goBack) {
+            val start = SystemClock.elapsedRealtime()
+            val pieces = withTimeoutOrNull(MAX_SCROLL_MILLIS) { post.read() }
+            logDebug { "${pieces?.size} pieces of a long post in ${SystemClock.elapsedRealtime() - start} ms" }
+            pieces?.let(::redditPostIn)
+        }
+    }
+
+    /**
+     * What is said in the video in front, out of its transcript, which is opened and closed again for it. The video itself goes on
+     * playing next to the picture of the rest.
+     */
+    private suspend fun readScript(window: WindowReader, screen: VideoScreen, enough: Int): VideoScript {
+        val script = ScriptReader(LiveVideo(this, window), screen)
+        return underStill(Still(this, window.id, from = window.nodes.bottomOfVideo()), goBack = script::goBack) {
+            val start = SystemClock.elapsedRealtime()
+            script.read(enough).also { logDebug { "${(it as? VideoScript.Found)?.text?.length} letters of a script in ${SystemClock.elapsedRealtime() - start} ms" } }
+        } ?: VideoScript.OutOfReach
+    }
+
+    /**
+     * Does what [read] does in the app in front behind a [still] of it, and has everything there [go back][goBack] to where it was
+     * once that is done, which nobody waits for. Null when the app went away meanwhile.
+     */
+    private suspend fun <T> underStill(still: Still, goBack: suspend () -> Unit, read: suspend () -> T?): T? {
         val start = SystemClock.elapsedRealtime()
         isScrolling.value = true
-        scrolling = list
         listen()
         try {
             still.show()
-            val pieces = withTimeoutOrNull(MAX_SCROLL_MILLIS) { post.read() }
-            logDebug { "${pieces?.size} pieces of a long post in ${SystemClock.elapsedRealtime() - start} ms" }
-            if (pieces == null) return null
-            return redditPostIn(pieces)
+            return read()
         } catch (gone: ListGoneException) {
             return null
         } finally {
             scope.launch(Dispatchers.Default) {
                 try {
-                    withTimeoutOrNull(MAX_BACK_MILLIS) { post.goBack() }
+                    withTimeoutOrNull(MAX_BACK_MILLIS) { goBack() }
                     delay(FRAME_MILLIS)
                 } catch (gone: ListGoneException) {
                     logDebug { "the list was gone" }

@@ -11,6 +11,8 @@ import com.costafotiadis.deckard.accessibility.ScreenText
 import com.costafotiadis.deckard.accessibility.ScreenTextCapturer
 import com.costafotiadis.deckard.accessibility.ScreenTextItem
 import com.costafotiadis.deckard.accessibility.TextPlace
+import com.costafotiadis.deckard.accessibility.VideoInFront
+import com.costafotiadis.deckard.accessibility.VideoScript
 import com.costafotiadis.deckard.accessibility.WebPage
 import com.costafotiadis.deckard.net.ServiceFailure
 import io.mockk.every
@@ -34,7 +36,13 @@ class PickedPostScreenTextReaderTest {
     private val capturer = ScreenTextCapturer()
     private val picker = FakePicker()
     private val mode = MutableStateFlow(FindMode.RulesAndFinder)
-    private val reader = PickedPostScreenTextReader(capturer, picker, mockk<FindModeStore> { every { selected } returns mode })
+    private val limit = MutableStateFlow(CheckLimit.FiveThousand)
+    private val reader = PickedPostScreenTextReader(
+        capturer,
+        picker,
+        mockk<FindModeStore> { every { selected } returns mode },
+        mockk<CheckLimitStore> { every { selected } returns limit },
+    )
     private val order = mutableListOf<String>()
 
     @Test
@@ -250,7 +258,7 @@ class PickedPostScreenTextReaderTest {
     fun `keeps to the screen when some of a long post could be missing, and says so`() = runTest {
         givenScreen(KNOWN_APP.copy(long = PostReader { null }))
 
-        assertEquals(ScreenReadResult.Text("The post", isPart = true), reader.read {})
+        assertEquals(ScreenReadResult.Text("The post", partOf = PartOf.Post), reader.read {})
     }
 
     @Test
@@ -283,6 +291,54 @@ class PickedPostScreenTextReaderTest {
 
         picker.picked = Result.Error(IOException("offline"))
         assertUnavailable(ScreenReadFailure.PickerFailed(Finder.Claude, ServiceFailure.NoAnswer))
+
+        picker.isReady = false
+        assertUnavailable(ScreenReadFailure.PickerFailed(Finder.Claude, ServiceFailure.NoKey))
+    }
+
+    @Test
+    fun `judges what is said in a video, and asks nobody about the rest of the screen`() = runTest {
+        givenVideo(VideoScript.Found("All that is said", isWhole = true))
+
+        assertText("All that is said")
+        assertEquals(listOf("captured", "released", "found at 10", "read up to 5000 words"), orderOfReading())
+    }
+
+    @Test
+    fun `reads as much of a video as will be judged, and says so when that is not all`() = runTest {
+        givenVideo(VideoScript.Found("The start of it", isWhole = false))
+        limit.value = CheckLimit.Unlimited
+
+        assertEquals(ScreenReadResult.Text("The start of it", partOf = PartOf.Video), reader.read {})
+        assertEquals("read up to ${Int.MAX_VALUE} words", order.last())
+    }
+
+    @Test
+    fun `tells a video without a transcript from one that did not give it away`() = runTest {
+        givenVideo(VideoScript.Missing)
+        assertUnavailable(ScreenReadFailure.NoTranscript)
+
+        givenVideo(VideoScript.OutOfReach)
+        assertUnavailable(ScreenReadFailure.TranscriptOutOfReach)
+    }
+
+    @Test
+    fun `says nothing about where a video is while it can be seen going through the transcript`() = runTest {
+        givenVideo(VideoScript.Missing, isInSight = true)
+
+        assertEquals(listOf("captured", "released", "read up to 5000 words"), orderOfReading())
+    }
+
+    @Test
+    fun `says what it needs in an app for videos when there is none and nothing else to judge`() = runTest {
+        givenScreen(ANY_APP.copy(isForVideos = true))
+        assertUnavailable(ScreenReadFailure.NoVideoFound)
+
+        picker.picked = Result.Success(PickedText(emptyList(), isAlone = false))
+        assertUnavailable(ScreenReadFailure.NoVideoFound)
+
+        picker.picked = Result.Success(PickedText(listOf(ScreenTextItem(PARAGRAPHS.joinToString(" "), 10, 90)), isAlone = false))
+        assertText(PARAGRAPHS.joinToString(" "))
 
         picker.isReady = false
         assertUnavailable(ScreenReadFailure.PickerFailed(Finder.Claude, ServiceFailure.NoKey))
@@ -324,6 +380,10 @@ class PickedPostScreenTextReaderTest {
         picker.picked = Result.Error(IOException("offline"))
         assertUnavailable(ScreenReadFailure.PickerFailed(Finder.Claude, ServiceFailure.NoAnswer))
     }
+
+    private fun givenVideo(script: VideoScript, isInSight: Boolean = false) = givenScreen(
+        ANY_APP.copy(isForVideos = true, video = VideoInFront(PLACE, isInSight) { enough -> script.also { order += "read up to $enough words" } }),
+    )
 
     private fun givenScreen(screen: ScreenText?) = capturer.setHandler {
         order += "captured"

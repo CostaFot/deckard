@@ -1,16 +1,16 @@
-A wizard who sits on the edge of your screen and tells you whether a post was written by AI. Double tap his hat in any app. He finds the post in the middle of the screen, reads it over the top edge and marks it with a red pencil: Slop, Mixed or Human. In a mixed one he crosses out what a machine wrote and ticks what a person wrote. Tap him and he says how much of it is human. If you mean another post, hold his hat and circle that one. You can also share text to him.
+A wizard who sits on the edge of your screen and tells you whether a post was written by AI. Double tap his hat in any app. He finds the post in the middle of the screen, reads it over the top edge and marks it with a red pencil: Slop, Mixed or Human. In a mixed one he crosses out what a machine wrote and ticks what a person wrote. Tap him and he says how much of it is human. If you mean another post, hold his hat and circle that one. On YouTube he reads the transcript of a video and judges what is said in it. You can also share text to him.
 
 <b>What he needs</b>
 
 A Pangram key. Pangram does the judging, on an account of yours, and charges you about 5¢ for every 100 words.
 
-A Claude key, unless Reddit, LinkedIn and Gmail are enough for you. In every other app Claude finds the post among everything else on the screen. A cent lasts for dozens of screens. Another AI can do it in place of Claude: OpenAI, Google, a model on your own computer, or any other that takes questions the way OpenAI does. That is new, and he tests yours before he uses it.
+A Claude key, unless Reddit, LinkedIn, Gmail and YouTube videos are enough for you. In every other app Claude finds the post among everything else on the screen. A cent lasts for dozens of screens. Another AI can do it in place of Claude: OpenAI, Google, a model on your own computer, or any other that takes questions the way OpenAI does. That is new, and he tests yours before he uses it.
 
-Two permissions: an accessibility service, to read the text another app shows and to scroll through a long post on Reddit, and drawing over other apps, to sit there. If Android says he was denied access, open his App info, tap the three dots and pick "Allow restricted settings".
+Two permissions: an accessibility service, to read the text another app shows and to scroll through a long post on Reddit or the transcript of a video, and drawing over other apps, to sit there. If Android says he was denied access, open his App info, tap the three dots and pick "Allow restricted settings".
 
 <b>What leaves your phone</b>
 
-Nothing, until you ask. Then the text on the screen goes to Claude, or to the AI you picked in its place, and of an email the part past its edges as well. Long pieces are cut down to how they start and end. The whole post goes to Pangram. Pangram makes a page of every check, and anyone with the link can open it. What you are typing is never read.
+Nothing, until you ask. Then the text on the screen goes to Claude, or to the AI you picked in its place, and of an email the part past its edges as well. Long pieces are cut down to how they start and end. The whole post, or what is said in a video, goes to Pangram. Pangram makes a page of every check, and anyone with the link can open it. What you are typing is never read.
 
 Your keys are stored on the phone, encrypted, and each goes only to the service it is for.
 
@@ -18,6 +18,6 @@ Your keys are stored on the phone, encrypted, and each goes only to the service 
 
 Judge less than 50 words. That is Pangram's own floor.
 
-Read an app that won't hand over its text. YouTube keeps its comments to itself.
+Read an app that won't hand over its text. Judge a video that has no transcript.
 
 Be sure. Pangram gets it wrong at times, and then so does he.

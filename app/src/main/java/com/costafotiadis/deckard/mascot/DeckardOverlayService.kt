@@ -41,6 +41,7 @@ import com.costafotiadis.deckard.net.ServiceFailure
 import com.costafotiadis.deckard.pencil.LEAST_MARKED
 import com.costafotiadis.deckard.pencil.MarkedPart
 import com.costafotiadis.deckard.slop.DetectSlopUseCase
+import com.costafotiadis.deckard.slop.PartOf
 import com.costafotiadis.deckard.slop.ScreenReadResult
 import com.costafotiadis.deckard.slop.ScreenTextReader
 import com.costafotiadis.deckard.slop.SlopCheck
@@ -299,7 +300,7 @@ class DeckardOverlayService :
         if (result is ScreenReadResult.Unavailable) circle?.clear()
         when (result) {
             is ScreenReadResult.Unavailable -> answer(Answer.Setback(NoVerdict.CouldNotRead(result.reason)))
-            is ScreenReadResult.Text -> answer(judge(result.value, result.isPart) { parts -> partsOnScreen(parts, screen) })
+            is ScreenReadResult.Text -> answer(judge(result.value, result.partOf) { parts -> partsOnScreen(parts, screen) })
         }
     }
 
@@ -311,10 +312,10 @@ class DeckardOverlayService :
             .also { logDebug { "${it.size} parts to mark on ${lines.size} lines" } }
     }
 
-    /** What the detector makes of [text], which [isPart] of a post or all of it, and of a mixture where on the screen which part of it is. */
-    private suspend fun judge(text: String, isPart: Boolean = false, partsOnScreen: suspend (List<TextPart>) -> List<MarkedPart> = { emptyList() }): Answer {
+    /** What the detector makes of [text], which can be only [part of][partOf] what there is, and of a mixture where on the screen which part of it is. */
+    private suspend fun judge(text: String, partOf: PartOf? = null, partsOnScreen: suspend (List<TextPart>) -> List<MarkedPart> = { emptyList() }): Answer {
         logDebug { "slop: judging ${text.length} chars" }
-        return when (val check = detectSlopUseCase(text, isPart)) {
+        return when (val check = detectSlopUseCase(text, partOf)) {
             is SlopCheck.Judged -> {
                 val isMixture = check.verdict.label == SlopLabel.ASSISTED && check.verdict.parts.distinctBy { it.label }.size > 1
                 Answer.Judged(check.verdict, if (isMixture) partsOnScreen(check.verdict.parts) else emptyList())

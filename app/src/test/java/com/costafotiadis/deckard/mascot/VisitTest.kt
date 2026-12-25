@@ -8,6 +8,7 @@ import com.costafotiadis.deckard.mascot.Visit.Companion.READS_FOR
 import com.costafotiadis.deckard.net.ServiceFailure
 import com.costafotiadis.deckard.pencil.PostOnScreen
 import com.costafotiadis.deckard.pencil.Rubbing
+import com.costafotiadis.deckard.slop.PartOf
 import com.costafotiadis.deckard.slop.SlopLabel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,7 +48,7 @@ class VisitTest {
 
     @Test
     fun `says it without being asked when he judged only part of the post`() {
-        val said = atPost.answered(JUDGED.copy(verdict = JUDGED.verdict.copy(isPart = true)), at = 3_000f)
+        val said = atPost.answered(JUDGED.copy(verdict = JUDGED.verdict.copy(partOf = PartOf.Post)), at = 3_000f)
 
         assertEquals(3_000f, said.openedAt)
         assertEquals(NEVER, said.touchedElsewhere(at = 4_000f).openedAt)

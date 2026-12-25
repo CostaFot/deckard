@@ -19,4 +19,13 @@ sealed interface ScreenReadFailure {
 
     /** There was text, and none of it was a post. */
     data object NoPostFound : ScreenReadFailure
+
+    /** Nothing to judge in an app that is there for videos, with no video in front that could be read. */
+    data object NoVideoFound : ScreenReadFailure
+
+    /** There is a video, and it comes without a transcript. */
+    data object NoTranscript : ScreenReadFailure
+
+    /** There is a video, and its transcript did not come up. */
+    data object TranscriptOutOfReach : ScreenReadFailure
 }

@@ -16,7 +16,7 @@ Two API keys of your own, pasted into the app. He works on your accounts and the
 - A [Pangram key](https://www.pangram.com/apikey). Pangram judges the text, and he will not start
   without it.
 - A [Claude key](https://platform.claude.com/keys/api-keys). Claude Haiku finds the text among
-  everything else on the screen. Reddit, LinkedIn and Gmail work without it. It has to be an API key,
+  everything else on the screen. Reddit, LinkedIn, Gmail and YouTube videos work without it. It has to be an API key,
   a Claude subscription does not count. If you'd rather not use Claude, see [another AI](#another-ai).
 
 A key is checked before it is saved. They are kept encrypted on the phone and out of its backups, and
@@ -94,11 +94,26 @@ Nothing, until you ask. Then:
 - The whole post goes to Pangram. Pangram makes a page of every check, and anyone with the link can open
   it. Tap him and then **Full analysis**, and it takes you there.
 
+- Of a YouTube video what is said in it goes to Pangram, and nothing goes to Claude.
+
 What you are typing is never read, and neither are passwords. He talks to nobody else.
 
 He has rules of his own for Reddit, LinkedIn and Gmail. Pick **Rules only** in the settings and nothing
 from those three goes to Claude, and he answers a second sooner. Any other app needs Claude, or the AI in
 its place, either way.
+
+## YouTube
+
+On YouTube he judges what is said in a video. Open one, and double tap his hat while the title is on the
+screen. He opens the transcript, reads all of it, closes it again and marks the title. The video goes on
+playing meanwhile. An 18 minute video takes him 15 to 20 seconds, and before Android 14 you can watch him do it.
+
+- Ten minutes of talking are about 1,500 words, so that is about 75¢ with Pangram. The limit below goes for videos too.
+- A video without a transcript he can't judge, and he says so. In Shorts and in full screen there is none to open.
+- YouTube writes most transcripts itself and mishears a word now and then. Six of them were tried on Pangram, some
+  written by AI and some by people, and it got all six right. That is not many.
+- YouTube's terms forbid automated access such as robots and scrapers. He works the buttons for you, one
+  video at a time and only when you ask, the way a screen reader would. The terms don't say what they make of that.
 
 ## Notes and limits
 

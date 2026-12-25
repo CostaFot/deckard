@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.costafotiadis.deckard.R
+import com.costafotiadis.deckard.slop.PartOf
 import com.costafotiadis.deckard.slop.SlopLabel
 import com.costafotiadis.textresource.asString
 import kotlin.math.roundToInt
@@ -169,7 +170,8 @@ private fun Shares(verdict: UiSlopVerdict, modifier: Modifier = Modifier) {
 @Composable
 private fun reading(verdict: UiSlopVerdict): String {
     val read = when {
-        verdict.isPart -> stringResource(R.string.said_read_part, verdict.version, verdict.wordCount)
+        verdict.partOf == PartOf.Post -> stringResource(R.string.said_read_part, verdict.version, verdict.wordCount)
+        verdict.partOf == PartOf.Video -> stringResource(R.string.said_read_part_of_video, verdict.version, verdict.wordCount)
         verdict.cutFrom != null -> stringResource(R.string.said_read_start, verdict.version, verdict.wordCount, verdict.cutFrom)
         else -> stringResource(R.string.said_read, verdict.version, verdict.wordCount)
     }

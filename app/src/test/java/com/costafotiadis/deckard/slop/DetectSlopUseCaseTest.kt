@@ -12,7 +12,6 @@ import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -83,8 +82,8 @@ class DetectSlopUseCaseTest {
     fun `says so when the text was only part of a post`() = runTest {
         coEvery { aiDetectorRepository.detect(any()) } returns Result.Success(aiVerdict)
 
-        assertTrue((useCase(text(words = 60), isPart = true) as SlopCheck.Judged).verdict.isPart)
-        assertFalse((useCase(text(words = 60)) as SlopCheck.Judged).verdict.isPart)
+        assertEquals(PartOf.Post, (useCase(text(words = 60), partOf = PartOf.Post) as SlopCheck.Judged).verdict.partOf)
+        assertNull((useCase(text(words = 60)) as SlopCheck.Judged).verdict.partOf)
     }
 
     @Test

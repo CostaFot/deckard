@@ -44,8 +44,8 @@ internal data class Visit(
 
     /**
      * There is an [answer]. On a page it is written down and he keeps the rest to himself until he is asked.
-     * With no page to write on, or nothing to write, he says it. So he does when he got to see only part of the
-     * post, since what he writes looks the same then.
+     * With no page to write on, or nothing to write, he says it. So he does when he got to see only part of it
+     * all, since what he writes looks the same then.
      */
     fun answered(answer: Answer, at: Float): Visit {
         if (leftAt != NEVER) return this
@@ -98,7 +98,7 @@ internal data class Visit(
         if (leftAt != NEVER) this else copy(leftAt = at, isInAHurry = inAHurry)
 
     private fun speakingUp(): Visit {
-        val isOnPart = (answer as? Answer.Judged)?.verdict?.isPart == true
+        val isOnPart = (answer as? Answer.Judged)?.verdict?.partOf != null
         return if (answer is Answer.Setback || !isAtPost || isOnPart) copy(openedAt = minOf(openedAt, answeredAt)) else this
     }
 

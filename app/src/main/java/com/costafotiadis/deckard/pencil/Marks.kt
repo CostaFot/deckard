@@ -212,7 +212,8 @@ internal fun wordArea(word: String, post: PostOnScreen, page: Rect, u: Float): R
     val width = written * s
     val height = WORD_HEIGHT * s
     val right = (post.text.right + 8f * u).coerceAtMost(page.right - 8f * u).coerceAtLeast(page.left + 8f * u + width)
-    val bottom = (post.text.bottom + 14f * u + height * 0.49f).coerceAtMost(page.bottom - 10f * u).coerceAtLeast(page.top + 8f * u + height)
+    val below = if (post.text.height < LEAST_TO_WRITE_ON * u) height - 6f * u else 14f * u + height * 0.49f
+    val bottom = (post.text.bottom + below).coerceAtMost(page.bottom - 10f * u).coerceAtLeast(page.top + 8f * u + height)
     return Rect(right - width, bottom - height, right, bottom)
 }
 
@@ -221,6 +222,9 @@ internal const val LEAST_MARKED = 28f
 
 /** The least height, in dp, that a tick or a wavy line fits in. */
 private const val ROOM_FOR_A_MARK = 22f
+
+/** How high a text has to be for the word to go across the end of it. What is less than that, like a title, could not be read any more. */
+private const val LEAST_TO_WRITE_ON = 60f
 
 /** How high the capitals of the word are, and how much there is of it with the ring round it, in dp. */
 private const val CAPITALS = 58f

@@ -42,6 +42,16 @@ class MarksTest {
     }
 
     @Test
+    fun `the word stays clear of a text too low to write on, such as a title`() {
+        val title = Rect(36f, 771f, 1080f, 901f)
+
+        for (word in WORDS) {
+            val area = wordArea(word, PostOnScreen(title, title), Rect(0f, 100f, 1080f, 2300f), U)
+            assertTrue("$word is at $area", area.top > title.center.y && area.top < title.bottom)
+        }
+    }
+
+    @Test
     fun `parts of one kind that follow each other are one part`() {
         val parts = listOf(
             MarkedPart(SlopLabel.AI, Rect(40f, 100f, 900f, 150f)),
