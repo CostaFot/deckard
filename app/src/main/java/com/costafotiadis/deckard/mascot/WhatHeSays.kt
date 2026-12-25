@@ -60,9 +60,9 @@ internal fun WhatHeSays(visit: Visit, actions: SpeechActions, modifier: Modifier
             .padding(start = 16.dp, end = 12.dp, top = 13.dp, bottom = if (visit.answer is Answer.Setback) 13.dp else 8.dp),
     ) {
         when (val answer = visit.answer) {
-            null -> Waiting(visit.how, actions)
-            is Answer.Setback -> Line(DeckardVoice.setback(answer.reason).asString())
-            is Answer.Judged -> Remark(answer.verdict, actions)
+            null -> Waiting(DeckardVoice.thinking(visit).asString(), actions)
+            is Answer.Setback -> Line(DeckardVoice.setback(answer.reason, visit).asString())
+            is Answer.Judged -> Remark(answer.verdict, DeckardVoice.remark(answer.verdict.label, visit).asString(), actions)
         }
     }
 }
@@ -76,8 +76,8 @@ private fun Line(text: String, modifier: Modifier = Modifier) = Text(
 )
 
 @Composable
-private fun Waiting(how: ReadMethod, actions: SpeechActions) {
-    Line(DeckardVoice.thinking(how).asString())
+private fun Waiting(line: String, actions: SpeechActions) {
+    Line(line)
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -110,8 +110,8 @@ private fun Dots(modifier: Modifier = Modifier) {
 
 /** His line about a text, and what the detector had to say about it. */
 @Composable
-private fun Remark(verdict: UiSlopVerdict, actions: SpeechActions) {
-    Line(DeckardVoice.remark(verdict).asString())
+private fun Remark(verdict: UiSlopVerdict, remark: String, actions: SpeechActions) {
+    Line(remark)
     FlowRow(
         modifier = Modifier.padding(top = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),

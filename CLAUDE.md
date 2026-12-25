@@ -338,6 +338,9 @@ key does not go through `DeckardVoice`: somebody is there to put something right
 - **`mascot/DeckardVoice.kt`** decides *which* line each fact gets; `strings.xml` decides *what* the
   line is. The `when`s are exhaustive over the sealed types, so an unwritten line is a compile error
   rather than a blank bubble.
+- **Some facts have a few lines and he says any one of them** (`oneOf`): a human or a mixed verdict, reading a
+  screen, an empty account. The pick goes by when the visit began, so he sticks to a line until he has gone.
+  Costa wrote those lines himself (2026-12-25), so don't tidy them.
 - It returns a **`TextResource`**, not a `String`, because most of what Deckard says is decided away
   from the UI — by `DeckardOverlayService`, by `ShareTextActivity` — and those have no business
   resolving copy. Whoever draws it resolves it: `asString()` in a composition,

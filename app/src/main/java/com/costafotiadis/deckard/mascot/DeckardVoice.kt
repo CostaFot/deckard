@@ -8,6 +8,7 @@ import com.costafotiadis.deckard.slop.MIN_WORDS_TO_DETECT
 import com.costafotiadis.deckard.slop.ScreenReadFailure
 import com.costafotiadis.deckard.slop.SlopLabel
 import com.costafotiadis.textresource.TextResource
+import kotlin.random.Random
 
 /**
  * Every word Deckard says, in one place.
@@ -35,28 +36,58 @@ object DeckardVoice {
     /** His one line, on the verdict that earns it. */
     val CATCHPHRASE: TextResource = TextResource.simple(R.string.voice_catchphrase)
 
-    /** What he says while he reads. */
-    fun thinking(how: ReadMethod): TextResource = when (how) {
-        ReadMethod.Screen -> TextResource.simple(R.string.voice_thinking_screen)
+    private val WHILE_READING = listOf(
+        R.string.voice_thinking_screen_squinting,
+        R.string.voice_thinking_screen_slopcheck,
+        R.string.voice_thinking_screen_about,
+    )
+
+    private val MIXED_REMARKS = listOf(
+        R.string.voice_remark_assisted_part,
+        R.string.voice_remark_assisted_sniff,
+        R.string.voice_remark_assisted_all_the_way,
+    )
+
+    private val HUMAN_REMARKS = listOf(
+        R.string.voice_remark_human_holy,
+        R.string.voice_remark_human_rare,
+        R.string.voice_remark_human_still,
+    )
+
+    private val OUT_OF_CREDIT = listOf(
+        R.string.voice_out_of_credit_all_been_there,
+        R.string.voice_out_of_credit_poor_sod,
+        R.string.voice_out_of_credit_hah,
+    )
+
+    /** What he says while he reads. For a screen he has a few lines, as he has for a [remark]. */
+    internal fun thinking(visit: Visit): TextResource = when (visit.how) {
+        ReadMethod.Screen -> oneOf(WHILE_READING, visit)
         ReadMethod.SharedText -> TextResource.simple(R.string.voice_thinking_shared_text)
     }
 
     /** What he says when there is no verdict to give. */
-    fun setback(reason: NoVerdict): TextResource = when (reason) {
-        is NoVerdict.CouldNotRead -> couldNotRead(reason.failure)
+    internal fun setback(reason: NoVerdict, visit: Visit): TextResource = when (reason) {
+        is NoVerdict.CouldNotRead -> couldNotRead(reason.failure, visit)
         NoVerdict.NotEnoughText -> TextResource.simple(R.string.voice_too_thin, MIN_WORDS_TO_DETECT)
-        is NoVerdict.DetectorFailed -> letDownByDetector(reason.why)
+        is NoVerdict.DetectorFailed -> letDownByDetector(reason.why, visit)
     }
 
     /**
      * What he makes of a text. It never quotes a figure: the human share stands right under it, and a
      * number said twice is a number you start doubting.
+     *
+     * For anything but slop he has a few lines and says any one of them. It goes by the [visit], so that he
+     * does not change his mind in the middle of one.
      */
-    fun remark(verdict: UiSlopVerdict): TextResource = when (verdict.label) {
+    internal fun remark(label: SlopLabel, visit: Visit): TextResource = when (label) {
         SlopLabel.AI -> CATCHPHRASE
-        SlopLabel.ASSISTED -> TextResource.simple(R.string.voice_remark_assisted)
-        SlopLabel.HUMAN -> TextResource.simple(R.string.voice_remark_human)
+        SlopLabel.ASSISTED -> oneOf(MIXED_REMARKS, visit)
+        SlopLabel.HUMAN -> oneOf(HUMAN_REMARKS, visit)
     }
+
+    private fun oneOf(lines: List<Int>, visit: Visit, vararg args: Any): TextResource =
+        TextResource.simple(lines.random(Random(visit.startedAt)), *args)
 
     /** What he says over the setup screen, with this many things [missing] that he can't start without. */
     fun beforeWork(missing: Int, isRunning: Boolean): TextResource = TextResource.simple(
@@ -74,11 +105,11 @@ object DeckardVoice {
     val NEEDS_OVERLAY_PERMISSION: TextResource =
         TextResource.simple(R.string.voice_needs_overlay_permission)
 
-    private fun couldNotRead(failure: ScreenReadFailure): TextResource = when (failure) {
+    private fun couldNotRead(failure: ScreenReadFailure, visit: Visit): TextResource = when (failure) {
         ScreenReadFailure.NoAccessibilityService ->
             TextResource.simple(R.string.voice_no_accessibility_service)
 
-        is ScreenReadFailure.PickerFailed -> letDownBy(failure.finder, failure.why)
+        is ScreenReadFailure.PickerFailed -> letDownBy(failure.finder, failure.why, visit)
         ScreenReadFailure.NoTextFound -> TextResource.simple(R.string.voice_no_text_found)
         ScreenReadFailure.NoPostFound -> TextResource.simple(R.string.voice_no_post_found)
         ScreenReadFailure.NoVideoFound -> TextResource.simple(R.string.voice_no_video_found)
@@ -86,22 +117,24 @@ object DeckardVoice {
         ScreenReadFailure.TranscriptOutOfReach -> TextResource.simple(R.string.voice_transcript_out_of_reach)
     }
 
-    private fun letDownByDetector(why: ServiceFailure): TextResource = letDown(
+    private fun letDownByDetector(why: ServiceFailure, visit: Visit): TextResource = letDown(
         by = AiProvider.Pangram.label,
         why = why,
+        visit = visit,
         noKey = TextResource.simple(R.string.voice_no_pangram_key),
         noAnswer = TextResource.simple(R.string.voice_detector_unreachable),
         noModel = TextResource.simple(R.string.voice_no_model, AiProvider.Pangram.label),
     )
 
-    private fun letDownBy(finder: Finder, why: ServiceFailure): TextResource = letDown(
+    private fun letDownBy(finder: Finder, why: ServiceFailure, visit: Visit): TextResource = letDown(
         by = finder.label,
         why = why,
+        visit = visit,
         noKey = when (finder) {
             Finder.Claude -> TextResource.simple(R.string.voice_no_finder)
             is Finder.Other -> TextResource.simple(R.string.voice_finder_key_lost, finder.label)
         },
-        noAnswer = TextResource.simple(R.string.voice_picker_unreachable),
+        noAnswer = TextResource.simple(R.string.voice_picker_unreachable, finder.label),
         noModel = when (finder) {
             Finder.Claude -> TextResource.simple(R.string.voice_no_model, finder.label)
             is Finder.Other -> TextResource.simple(R.string.voice_no_such_model, finder.label, finder.model)
@@ -116,6 +149,7 @@ object DeckardVoice {
     private fun letDown(
         by: String,
         why: ServiceFailure,
+        visit: Visit,
         noKey: TextResource,
         noAnswer: TextResource,
         noModel: TextResource,
@@ -124,7 +158,7 @@ object DeckardVoice {
         ServiceFailure.NoAnswer -> noAnswer
         ServiceFailure.NoModel -> noModel
         ServiceFailure.KeyRefused -> TextResource.simple(R.string.voice_key_refused, by)
-        ServiceFailure.OutOfCredit -> TextResource.simple(R.string.voice_out_of_credit, by)
+        ServiceFailure.OutOfCredit -> oneOf(OUT_OF_CREDIT, visit, by)
         is ServiceFailure.TurnedDown -> when (why.words) {
             null -> TextResource.simple(R.string.voice_turned_down, by)
             else -> TextResource.simple(R.string.voice_turned_down_with_words, by, why.words)

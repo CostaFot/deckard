@@ -60,7 +60,7 @@ either is a lie. He crosses out the part a machine wrote, ticks the part a perso
 line next to what they wrote together.
 
 <!-- shot: a real read of a page whose first paragraph is hand-written and the other two generated, in Chrome, emulator on API 37, judged by pangram-4 -->
-<img src="assets/screenshots/verdict-mixed.png" width="340" alt="Someone started this. Something else finished it.">
+<img src="assets/screenshots/verdict-mixed.png" width="340" alt="Part man, part slop.">
 
 ## Another AI
 
