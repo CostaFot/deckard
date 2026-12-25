@@ -1,11 +1,6 @@
 package com.costafotiadis.deckard
 
 import android.app.Application
-import android.content.Context
-import coil3.ImageLoader
-import coil3.SingletonImageLoader
-import coil3.gif.AnimatedImageDecoder
-import coil3.request.crossfade
 import com.costafotiadis.common.coroutine.DispatcherProvider
 import com.costafotiadis.deckard.core.initialize.AppInitializer
 import com.costafotiadis.logging.logDebug
@@ -16,7 +11,7 @@ import dagger.hilt.components.SingletonComponent
 import javax.inject.Inject
 
 @HiltAndroidApp
-class DeckardApplication : Application(), SingletonImageLoader.Factory {
+class DeckardApplication : Application() {
 
     @Inject
     lateinit var appInitializer: AppInitializer
@@ -25,13 +20,6 @@ class DeckardApplication : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         appInitializer.startup()
         logDebug { "onCreate application" }
-    }
-
-    override fun newImageLoader(context: Context): ImageLoader {
-        return ImageLoader.Builder(context)
-            .components { add(AnimatedImageDecoder.Factory()) }
-            .crossfade(true)
-            .build()
     }
 }
 

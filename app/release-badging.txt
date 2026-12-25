@@ -2,7 +2,6 @@ package: name='com.costafotiadis.deckard' versionCode='1' versionName='0.0.1' pl
 minSdkVersion:'30'
 targetSdkVersion:'35'
 uses-permission: name='android.permission.INTERNET'
-uses-permission: name='android.permission.ACCESS_NETWORK_STATE'
 uses-permission: name='android.permission.SYSTEM_ALERT_WINDOW'
 uses-permission: name='com.costafotiadis.deckard.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
 application-label:'Deckard'
