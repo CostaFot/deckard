@@ -36,7 +36,7 @@ readonly LIMIT_NONE="No limit"
 # The door is the setup screen's row into the settings screen; a mark is a line only
 # that screen says, which is what tells the two apart — the door's own title is on
 # both. The way back is on every screen but the setup screen.
-readonly SETTINGS_DOOR="What you can change"
+readonly SETTINGS_DOOR="Settings"
 readonly SETTINGS_MARK="How I find the text"
 readonly SETUP_MARK="AI-slop detector"
 readonly BACK="Back to setup"

@@ -75,7 +75,7 @@
     <string name="setup_keys_title">Your keys</string>
     <string name="setup_keys_detail">Pangram judges and %1$s finds the text, both on accounts of yours. Without Pangram there is no verdict.</string>
     <string name="setup_keys_detail_other">Pangram judges, on an account of yours, and %1$s finds the text. Without Pangram there is no verdict.</string>
-    <string name="setup_settings_title">What you can change</string>
+    <string name="setup_settings_title">Settings</string>
     <string name="setup_allow">Allow</string>
     <string name="setup_add_key">Add</string>
     <string name="setup_done">Done</string>
@@ -84,7 +84,7 @@
     <string name="setup_stop_deckard">Stop Deckard</string>
 
     <!-- The settings screen. -->
-    <string name="settings_title">What you can change</string>
+    <string name="settings_title">Settings</string>
     <string name="settings_back">Back to setup</string>
     <string name="settings_find_title">How I find the text</string>
     <string name="settings_find_detail">I know my way around Reddit, LinkedIn and Gmail, and the videos on YouTube. Anywhere else I need %1$s, whatever you pick here.</string>
@@ -154,7 +154,7 @@
     <string name="keys_other_try">Try it and save</string>
     <string name="keys_other_trying">Trying it out</string>
     <string name="keys_other_works">It found the post on a test screen in %1$.1f seconds, so it\'s saved. From now on I ask it.</string>
-    <string name="keys_other_works_not_claude">It found the post on a test screen in %1$.1f seconds, so it\'s saved. From now on I ask it, and not Claude. You can change that under “What you can change”.</string>
+    <string name="keys_other_works_not_claude">It found the post on a test screen in %1$.1f seconds, so it\'s saved. From now on I ask it, and not Claude. You can change that in Settings.</string>
     <string name="keys_other_not_up_to_it">It answered, but it didn\'t find the post on a test screen, so it wasn\'t saved. Try another model.</string>
     <string name="keys_other_no_ai_there">There is no AI at that address, or none I can talk to. Most addresses end in /v1.</string>
     <string name="keys_other_unprotected">That address isn\'t encrypted, and it isn\'t on the network your phone is on. I need one that starts with https://.</string>
