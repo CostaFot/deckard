@@ -61,7 +61,7 @@ private fun Scene(
     OverFakePage(paragraphs, top, dark, bars) { page, screen ->
         val now = visit(page)
         val u = LocalDensity.current.density
-        Box(Modifier.align(Alignment.CenterStart)) { HatTab(isOut = at < now.goneAt) }
+        Box(Modifier.align(Alignment.CenterStart)) { HatTab(away = { if (at < now.goneAt) 1f else 0f }) }
         Stage(now, screen, clock = { remember { mutableFloatStateOf(at) } })
         if (now.openedAt <= at && at < now.leftAt) {
             val place = speechPlace(now, screen, u)
@@ -196,7 +196,7 @@ private fun Circling(dark: Boolean = false, line: List<Offset>) = AppTheme(dark)
                 line.forEach { goOnTo(it * u) }
             }
         }
-        Box(Modifier.align(Alignment.CenterStart)) { HatTab(isOut = false) }
+        Box(Modifier.align(Alignment.CenterStart)) { HatTab(away = { 0f }) }
         CirclePage(drawn, screen, barAtTop = 34f * u, isOver = false, onEnd = {}, onGone = {})
     }
 }

@@ -8,6 +8,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.PixelFormat
+import android.hardware.input.InputManager
+import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
 import android.view.Gravity
@@ -146,7 +148,7 @@ class DeckardOverlayService :
         }
 
         hat = HatView(this, onCalled = ::summon, onHeld = ::openCircle).also(::own)
-        windowManager.addView(hat, hatParams())
+        windowManager.addView(hat, hatParams(isWorn = false))
         ContextCompat.registerReceiver(this, screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
 
         dutyStore.isOnDuty = true
@@ -154,16 +156,32 @@ class DeckardOverlayService :
         logDebug { "his hat is at the edge" }
     }
 
-    private fun hatParams() = WindowManager.LayoutParams(
+    /**
+     * The window of his hat. While it [isWorn] there is nothing to see in it and touches go through, which Android only
+     * lets them do when it is a little transparent. It stays up even so: a Samsung stops all that moves in an app as soon as none of
+     * its windows can be seen, and there would be a moment like that at either end of a visit.
+     */
+    private fun hatParams(isWorn: Boolean) = WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+            if (isWorn) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0,
         PixelFormat.TRANSLUCENT,
-    ).apply { gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL }
+    ).apply {
+        gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL
+        if (isWorn && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) alpha = getSystemService(InputManager::class.java).maximumObscuringOpacityForTouch
+    }
+
+    /** He puts his hat on, or hangs it back at the edge. */
+    private fun wearHat(isWorn: Boolean) {
+        val hat = hat ?: return
+        hat.isWorn = isWorn
+        runCatching { windowManager.updateViewLayout(hat, hatParams(isWorn)) }
+    }
 
     /** Make the service the owner of [view]'s tree so Compose can find a lifecycle / saved state. */
     private fun own(view: View) {
@@ -237,7 +255,7 @@ class DeckardOverlayService :
                 coroutineScope {
                     launch {
                         circle?.aim?.join()
-                        hat?.isWorn = true
+                        wearHat(true)
                     }
                     launch { if (detectSlopUseCase.isReady) visit.goAbout() else visit.answer(setback(ServiceFailure.NoKey)) }
                     launch {
@@ -250,7 +268,7 @@ class DeckardOverlayService :
             } finally {
                 visit.clear()
                 this@DeckardOverlayService.visit = null
-                hat?.isWorn = false
+                wearHat(false)
             }
         }.apply { invokeOnCompletion { circle?.clear() } }
     }

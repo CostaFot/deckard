@@ -166,8 +166,14 @@ apksigner sign --alignment-preserved true --v1-signing-enabled false --ks <keyst
   notice a tap in the app beneath without taking it away from that app. It declares no
   `setSystemGestureExclusionRects`: a tap never moves, what moves after a long press is no longer the back
   gesture, and a swipe on the hat is the app's back gesture like anywhere else on the edge. While he wears it,
-  the window is invisible and takes no touches. An OPPO holds every touch at the edge back for 0.2 s until it knows
+  the window is empty and lets touches through, but it stays up (next point). An OPPO holds every touch at the edge back for 0.2 s until it knows
   that it is not going back, so `HatView` counts a hold from when the finger came down and not from when it heard of it.
+- **A Samsung stops everything that moves in an app none of whose windows can be seen** (COS-659, One UI 9): its
+  `Choreographer` leaves out the animation callbacks, which is what Compose waits for, and asks for no new frame once a
+  window is back. The hat used to be invisible while he wore it, so there was a moment without any window when a visit
+  ended, and it never came back. So one window of ours is always visible, and the hat moves by a clock of its own
+  (`HatMotion`), because the screen going off is such a moment too. It only happens some four seconds after the
+  app's own screen was left: open that, leave it and wait before trying it. `adb logcat | grep -E 'BBA2|SYSPERF_ACTIVE'` tells.
 - Requires the draw-over-apps permission (checked in `onCreate`) and the accessibility service (for the
   text, and for the windows of a visit). Started/stopped from `MainActivity`'s setup screen.
 - **He comes back by himself.** Android starts the accessibility service again after a restart of the phone or an

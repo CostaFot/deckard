@@ -9,11 +9,7 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
@@ -24,9 +20,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.findViewTreeLifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import com.costafotiadis.deckard.R
 import com.costafotiadis.design.theme.AppTheme
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * His hat, which waits at the left edge of the screen in a small window of its own. A **double tap** on it
@@ -48,8 +46,16 @@ internal class HatView(
     private val onHeld: () -> CircleOnScreen?,
 ) : AbstractComposeView(context) {
 
-    /** Whether he has it on. Then there is nothing here to see, and nothing that takes a touch from an app. */
-    var isWorn by mutableStateOf(false)
+    private val motion = HatMotion()
+
+    /** Whether he has it on. Then there is nothing here to see. */
+    var isWorn = false
+        set(value) {
+            if (field == value) return
+            field = value
+            importantForAccessibility = if (value) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            findViewTreeLifecycleOwner()?.lifecycleScope?.launch { motion.go(isOut = value) }
+        }
 
     /** For how many milliseconds the finger was already down when the hat got to know of it. */
     private var lateBy = 0L
@@ -70,12 +76,8 @@ internal class HatView(
     private fun Hat() = AppTheme {
         val name = stringResource(R.string.tap_hat)
         val action = stringResource(R.string.tap_hat_action)
-        LaunchedEffect(isWorn) {
-            if (isWorn) delay(TUCKED_IN_MILLIS)
-            visibility = if (isWorn) INVISIBLE else VISIBLE
-        }
         HatTab(
-            isOut = isWorn,
+            away = motion::away,
             modifier = Modifier
                 .semantics {
                     contentDescription = name
@@ -112,10 +114,6 @@ internal class HatView(
     private fun onScreen(at: Offset): Offset {
         val corner = IntArray(2).also(::getLocationOnScreen)
         return at + Offset(corner[0].toFloat(), corner[1].toFloat())
-    }
-
-    private companion object {
-        const val TUCKED_IN_MILLIS = 200L
     }
 }
 
