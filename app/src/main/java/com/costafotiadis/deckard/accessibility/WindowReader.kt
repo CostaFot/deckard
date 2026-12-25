@@ -40,6 +40,11 @@ internal class WindowReader(private val root: AccessibilityNodeInfo, private val
     /** The live node that [nodes] has a copy of at this [index]. */
     fun nodeAt(index: Int): AccessibilityNodeInfo = live()[index].info
 
+    /** Has the node at this [index] of [nodes] say this [text], which the app only says somewhere else. */
+    fun fill(index: Int, text: String) {
+        live()[index].run { copy = copy.copy(text = text) }
+    }
+
     /** Whether there is a page in front with text of it on the screen, so that there may be more of that to read. */
     val hasPage: Boolean get() = middleOfPage() != null
 
@@ -211,7 +216,7 @@ internal class WindowReader(private val root: AccessibilityNodeInfo, private val
     private class LiveNode(
         val info: AccessibilityNodeInfo,
         val bounds: Rect,
-        val copy: NodeText,
+        @Volatile var copy: NodeText,
         val inPage: Boolean,
         val place: Int,
         val parent: LiveNode?,

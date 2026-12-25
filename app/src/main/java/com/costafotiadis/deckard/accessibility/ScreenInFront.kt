@@ -36,15 +36,25 @@ internal class ScreenInFront(private val service: DeckardAccessibilityService, @
     @Volatile
     private var near: ScreenBox? = null
 
+    /** A text the app has only said for a moment, and the lines it is in. It is not to be asked for either of them again. */
+    @Volatile
+    private var heard: Pair<LiveText, List<TextLine>>? = null
+
     /** From here on everything is to stay where it is in this [window]. */
     fun follow(window: WindowReader) {
         this.window = window
         near = null
     }
 
+    /** This [text] is on the screen in these [lines], although the app says nothing of it any more. */
+    fun remember(text: LiveText, lines: List<TextLine>) {
+        heard = text to lines
+        near = null
+    }
+
     override suspend fun linesIn(area: ScreenBox): List<TextLine> = withContext(Dispatchers.Default) {
         service.awaitBack()
-        textsNow(area).flatMap { it.node.lines() }.filter { (it.box.top + it.box.bottom) / 2 in area.top..area.bottom }
+        (heard?.second.orEmpty() + textsNow(area).flatMap { it.node.lines() }).filter { (it.box.top + it.box.bottom) / 2 in area.top..area.bottom }
     }
 
     /**
@@ -92,7 +102,7 @@ internal class ScreenInFront(private val service: DeckardAccessibilityService, @
         val around = area ?: window.aroundMiddle
         if (around != near) {
             near = around
-            known = window.texts.on(around).sortedByDescending { it.text.length }.take(FEW)
+            known = (listOfNotNull(heard?.first) + window.texts).on(around).sortedByDescending { it.text.length }.take(FEW)
         }
         if (known.isEmpty()) return true
         val now = known.filter { it.node.refresh() && it.node.isVisibleToUser }
@@ -135,7 +145,7 @@ internal fun Rect.toBox() = ScreenBox(left, top, right, bottom)
  * The lines of this text that are on the screen. Android has only so much room for an answer, and Chrome gives none
  * when it is asked for too many letters, so it is asked for [LETTERS] at a time.
  */
-private fun AccessibilityNodeInfo.lines(): List<TextLine> {
+internal fun AccessibilityNodeInfo.lines(): List<TextLine> {
     val said = text?.toString().orEmpty()
     if (EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY !in availableExtraData) return emptyList()
     return linesOf(said, said.indices.step(LETTERS).flatMap { from -> lettersFrom(from, minOf(LETTERS, said.length - from)) })

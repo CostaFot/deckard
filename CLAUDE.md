@@ -434,16 +434,21 @@ key does not go through `DeckardVoice`: somebody is there to put something right
        entry. An article there is such a page without a list in it.
        **X** (COS-466) puts what an author wrote in the first of the widest pieces of an entry, and a post that is passed on in
        a narrower one under it, of which it never has more than the start. It has a pager that only says it scrolls
-       (`arePagesIn`; the same shape on Reddit is a long post) and an advert whose box says it can't be seen while its parts can.
+       (`arePagesIn`; the same shape on Reddit is a long post), with a "Show less" button floating in it once a post was opened, and an advert whose box says it can't be seen while its parts can.
        It cuts a post off at 280 letters, which is 30 to 58 words, so nearly all that are long enough to judge come cut short.
        The end of one is a link of its own (`linkToRest`), told from a name or an address by the unbreakable space it starts with
        and not by its words. `DeckardAccessibilityService.openRest` follows that link through Android's `ClickableSpan`, so no
        tap is sent and nothing else can be hit, waits for the text to stop growing (0.6 to 0.8 s in all) and reads the
        window again. It does so before he is seen and only once it is known which post is meant, and the post stays open.
-       **A post on a page of its own is hidden**: X draws it and its node says nothing at all, not to a service that listens
-       to everything either (tried on X 12.55, 2026-12-25). `openPostOnX` finds that empty box, and with it closest to the middle
-       he says so (`ScreenReadFailure.PostHidden`) in every mode. Before that he would have judged a reply. Reading it takes
-       a screenshot (COS-455).
+       **A post on a page of its own is hidden** from anybody but a screen reader: X draws it and its node says nothing at all,
+       also to a service that listens to everything and calls itself spoken (X 12.55, 2026-12-25). What it goes by is Android's
+       explore by touch, and it follows that at once. So with that empty box (`openPostOnX`) closest to the middle, `hear` in the
+       service turns explore by touch on, takes the text and its lines, and turns it off again, 0.11 to 0.16 s in all. Everything
+       else is still from the read before that, because X describes all of its feed in other words meanwhile. The box says
+       nothing again afterwards, so `ScreenInFront` remembers the lines. Three things to know: a finger that is on the
+       screen may get lost when it goes on or off (not tried), so it waits for the circle to be drawn; Android ignores the flag for a service that listens
+       to no events at all; and it is on for the whole phone, so never leave it on. When X says nothing all the same he says so
+       (`ScreenReadFailure.PostHidden`), and does not judge a reply in its place.
        An email in Gmail is a web page inside the app, and a whole conversation is one such page. Who
        each email is from is drawn over it by the app, and that tells one email from the next. A list of
        emails has nothing to judge.
@@ -536,8 +541,8 @@ key does not go through `DeckardVoice`: somebody is there to put something right
   22 seconds. When there is more, he says that it was not all of it. **YouTube's own API gives captions only to whoever owns the
   video**, and fetching them some other way is against its terms and gets blocked. On 2026-12-25 Pangram got 6 of 6 captions right, by AI and
   by people, with and without punctuation, for 60 cents.
-- **`scripts/check-picker` scores all of this** on 298 saved screens, by running the app's own
-  code on them (`SavedScreensTest`) and asking Claude three times about each: 296 came out right
+- **`scripts/check-picker` scores all of this** on 299 saved screens, by running the app's own
+  code on them (`SavedScreensTest`) and asking Claude three times about each: 298 came out right
   every time on 2026-12-25, half of the answers in under 0.7 s, for under ten cents. On the ones
   that are cut short it checks where the marks go as well (`seen`). **Run it after touching a
   prompt, a rule or `ScreenText.kt`.** A prompt tried through Claude Code instead looks fine when it is
@@ -556,7 +561,8 @@ key does not go through `DeckardVoice`: somebody is there to put something right
 - **Some apps hand over nothing**, and no prompt can fix that; it takes a screenshot (COS-455). **Some only say more to a
   service that listens for events.** This one mostly doesn't, and to it YouTube leaves out the title of a video and what is in the
   comments. While he is at a post it does listen, and then YouTube has all of that and calls more things a button. So a screen can look one
-  way on the first double tap and another on the second. Whether other apps do the same has not been tried (COS-665).
+  way on the first double tap and another on the second. Whether other apps do the same has not been tried (COS-665). X goes by
+  explore by touch instead (see above), so try that too before calling an app closed.
   Android does it too: while an app has a menu or a tip open that takes every touch, it lists only
   that window, and what is under it cannot be read until it is closed.
 - `DetectSlopUseCase.prepare()` runs Pangram's model check and opens the connection while Claude is

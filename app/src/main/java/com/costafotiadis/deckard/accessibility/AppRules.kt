@@ -23,7 +23,7 @@ internal fun postByRules(screen: ScreenNodes, pieces: List<TextPiece>): RulesPos
         REDDIT -> redditPost(pieces, middle)
         LINKEDIN -> linkedInPost(pieces, middle, isPointedAt)
         GMAIL -> gmailPost(pieces, middle)
-        X -> xPost(pieces, middle, isPointedAt, hidden = screen.openPostOnX())
+        X -> xPost(pieces, middle, isPointedAt, opened = screen.openPostOnX()?.let { it to screen.nodes[it] })
         else -> null
     }
 }
@@ -36,12 +36,11 @@ internal fun NodeText.isPage(app: String): Boolean = type == WEB_PAGE || app == 
 
 /**
  * Whether these entries of a [list] in [app] are really the page in front in a pager. X says of its pagers no more than that
- * they scroll, and all there is in one is a list of the same size. On Reddit that is a long post, in a list with nothing else on
- * the screen.
+ * they scroll, and there is a list of the same size in one, with at most a button that floats over it. On Reddit that is a long
+ * post, in a list with nothing else on the screen.
  */
-internal fun List<NodeText>.arePagesIn(list: NodeText, app: String): Boolean {
-    val page = singleOrNull()?.takeIf { app == X && it.scrolls } ?: return false
-    return page.left == list.left && page.top == list.top && page.right == list.right && page.bottom == list.bottom
+internal fun List<NodeText>.arePagesIn(list: NodeText, app: String): Boolean = app == X && any {
+    it.scrolls && it.left == list.left && it.top == list.top && it.right == list.right && it.bottom == list.bottom
 }
 
 /** Whether this is all of one email in Gmail, which puts each email of a conversation in a box with an id of its own. */
@@ -273,18 +272,19 @@ private fun gmailPost(pieces: List<TextPiece>, middle: Int): RulesPost? {
  * A post of more than 280 letters ends in a link to the rest ([RulesPost.more]), and with so few of them on the screen it
  * is no use going by how many words there are.
  *
- * A post that was opened is [hidden]: X draws it, and says nothing of what is in it. Then there is nothing to find when that
- * is closer to the middle than any reply.
+ * One that was [opened], which is a node and its number, is all in one text. X only says what is in there to a screen reader
+ * that has somebody feel their way over the screen, so it can be hidden ([RulesPost.hidden]).
  */
-private fun xPost(pieces: List<TextPiece>, middle: Int, isPointedAt: Boolean, hidden: NodeText?): RulesPost? {
-    val entries = pieces.filter { it.row?.isPage == false }.groupBy { it.row }.values
+private fun xPost(pieces: List<TextPiece>, middle: Int, isPointedAt: Boolean, opened: Pair<Int, NodeText>?): RulesPost? {
+    val entries = pieces.filter { it.row?.isPage == false && opened?.first !in it.nodes }.groupBy { it.row }.values
         .filter { it.size >= PIECES_OF_A_POST || it.any { piece -> piece.words >= MIN_WORDS_TO_DETECT } }
-    val isFeed = hidden != null || entries.any { entry -> entry.any { X_BYLINE.matches(it.text) || it.words >= MIN_WORDS_TO_DETECT } }
+    val isFeed = opened != null || entries.any { entry -> entry.any { X_BYLINE.matches(it.text) || it.words >= MIN_WORDS_TO_DETECT } }
     if (!isFeed) return null
 
     val row = entries.flatten().rowNearest(middle)
-    if (hidden != null && (row == null || gap(hidden.top, hidden.bottom, middle) <= gap(row.top, row.bottom, middle))) {
-        return RulesPost(emptyList(), "", isHidden = true)
+    if (opened != null && (row == null || gap(opened.second.top, opened.second.bottom, middle) <= gap(row.top, row.bottom, middle))) {
+        val said = pieces.firstOrNull { opened.first in it.nodes } ?: return RulesPost(emptyList(), "", hidden = opened.first)
+        return said.text.trim().let { RulesPost(listOf(it), it, certain = listOf(it), place = said.place) }
     }
     val entry = entries.first { it.first().row === row }
     val widest = entry.maxOf { it.width }
@@ -304,17 +304,17 @@ private fun xPost(pieces: List<TextPiece>, middle: Int, isPointedAt: Boolean, hi
 }
 
 /**
- * The box around what a post says that was opened on X. It is an entry of the list with the replies, not quite as wide as
- * those are, and there is nothing in it.
+ * The box, a node by number, with what a post says that was opened on X. It is an entry of the list with the replies, not
+ * quite as wide as those are, and there is nothing else in it.
  */
-private fun ScreenNodes.openPostOnX(): NodeText? {
-    val list = onScreen.indexOfFirst { it.id == X_OPEN_POST }.takeIf { it >= 0 }
-        ?.let { page -> (page + 1..onScreen.lastIndex).firstOrNull { onScreen[it].scrolls } } ?: return null
-    val box = onScreen[list]
-    return (list + 1..onScreen.lastIndex).asSequence().takeWhile { onScreen[it].depth > box.depth }
-        .filter { onScreen[it].depth == box.depth + 1 && (onScreen.getOrNull(it + 1)?.depth ?: 0) <= onScreen[it].depth }
-        .map(onScreen::get)
-        .firstOrNull { it.readable && it.longerText() == null && it.type == VIEW && it.left > box.left && it.right - it.left > (box.right - box.left) * 9 / 10 }
+internal fun ScreenNodes.openPostOnX(): Int? {
+    if (app != X) return null
+    val list = nodes.indexOfFirst { it.id == X_OPEN_POST }.takeIf { it >= 0 }
+        ?.let { page -> (page + 1..nodes.lastIndex).firstOrNull { nodes[it].scrolls } } ?: return null
+    val box = nodes[list]
+    return (list + 1..nodes.lastIndex).asSequence().takeWhile { nodes[it].depth > box.depth }
+        .filter { nodes[it].depth == box.depth + 1 && (nodes.getOrNull(it + 1)?.depth ?: 0) <= nodes[it].depth }
+        .firstOrNull { i -> nodes[i].run { readable && type in X_TEXTS && left > box.left && right - left > (box.right - box.left) * 9 / 10 } }
 }
 
 /** These pieces of a page as a post that can go on out of sight. */
@@ -359,9 +359,11 @@ private const val X = "com.twitter.android"
 
 private const val FRAME = "android.widget.FrameLayout"
 private const val VIEW = "android.view.View"
+private const val TEXT = "android.widget.TextView"
 
-/** What X calls the page of a post that was opened. */
+/** What X calls the page of a post that was opened, and the text on it before and after it says what is in there. */
 private const val X_OPEN_POST = "PostDetail"
+private val X_TEXTS = setOf(VIEW, TEXT)
 
 /** What comes with the name over a post on X: what the author is called there, or how long ago it was. */
 private val X_BYLINE = Regex("""@\w+|· .+""")

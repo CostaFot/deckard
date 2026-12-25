@@ -29,7 +29,8 @@ data class ScreenTextItem(
  * with a post that has to be scrolled to be read, [long] is, which can be seen to go on if it [isLongInSight].
  * With a [video] in front there may be no text at all, and what is said in it is what counts. An app that is there
  * [for videos][isForVideos] has little else to judge. Anything else about it is asked of the [screen]. When the post that is
- * meant [isHidden] the app draws it and won't say what is in it.
+ * meant [isHidden] the app draws it and won't say what is in it. With a post on it that was [opened][hasOpened] that can be so,
+ * and it takes until then to find out what is in there.
  *
  * The text that is meant is the one [middle] pixels down. That is halfway, unless somebody is still pointing at another one.
  * Then this is [aimed] at what they pointed at once they have, and everything but [items] comes from there.
@@ -48,6 +49,7 @@ data class ScreenText(
     val middle: Int = height / 2,
     val aimed: AimedReader? = null,
     val isHidden: Boolean = false,
+    val hasOpened: Boolean = false,
 )
 
 /**
@@ -91,8 +93,8 @@ fun interface VideoScriptReader {
  * where the [text] was on the screen.
  *
  * With only the start of the post there, [more] is the node, by number, that ends in a link to the rest. The text [isPart]
- * of a post for as long as that is so, and when there is no way to the rest at all. A post that [isHidden] is there to be
- * seen, but the app won't say what is in it.
+ * of a post for as long as that is so, and when there is no way to the rest at all. A post that is [hidden] is there to be
+ * seen in that node, but the app did not say what is in it.
  */
 data class RulesPost(
     val pieces: List<String>,
@@ -103,7 +105,7 @@ data class RulesPost(
     val place: TextPlace? = null,
     val more: Int? = null,
     val isPart: Boolean = false,
-    val isHidden: Boolean = false,
+    val hidden: Int? = null,
 )
 
 /**
@@ -260,7 +262,8 @@ internal fun screenText(screen: ScreenNodes): ScreenText {
         post = post,
         isForVideos = screen.isOnYouTube,
         middle = screen.middle.y,
-        isHidden = post?.isHidden == true,
+        isHidden = post?.hidden != null,
+        hasOpened = screen.openPostOnX() != null,
     )
 }
 

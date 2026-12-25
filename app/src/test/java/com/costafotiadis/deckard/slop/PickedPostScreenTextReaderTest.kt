@@ -300,7 +300,7 @@ class PickedPostScreenTextReaderTest {
 
     @Test
     fun `says that an app hides the post, whoever would have looked for it`() = runTest {
-        val hidden = KNOWN_APP.copy(post = RulesPost(emptyList(), "", isHidden = true), isHidden = true)
+        val hidden = KNOWN_APP.copy(post = RulesPost(emptyList(), "", hidden = 1), isHidden = true, hasOpened = true)
 
         for (choice in FindMode.entries) {
             mode.value = choice
@@ -312,9 +312,18 @@ class PickedPostScreenTextReaderTest {
             givenScreen(hidden.copy(aimed = { KNOWN_APP }))
             assertText(if (choice == FindMode.FinderOnly) "Picked" else "The post")
 
-            givenScreen(KNOWN_APP.copy(aimed = { hidden }))
+            givenScreen(KNOWN_APP.copy(hasOpened = true, aimed = { hidden }))
             assertUnavailable(ScreenReadFailure.PostHidden)
         }
+    }
+
+    @Test
+    fun `whoever is asked about a page with an opened post on it is asked once that was pointed at`() = runTest {
+        mode.value = FindMode.FinderOnly
+        givenScreen(KNOWN_APP.copy(hasOpened = true, aimed = { KNOWN_APP.copy(hasOpened = true).also { order += "pointed at" } }))
+
+        assertText("Picked")
+        assertEquals(listOf("captured", "pointed at", "asked to think about the screen"), order)
     }
 
     @Test

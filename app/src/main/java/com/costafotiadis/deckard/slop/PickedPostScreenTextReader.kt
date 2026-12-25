@@ -47,14 +47,17 @@ class PickedPostScreenTextReader @Inject constructor(
         if (!screenTextCapturer.isAvailable) {
             return ScreenReadResult.Unavailable(ScreenReadFailure.NoAccessibilityService)
         }
-        val captured = screenTextCapturer.capture(aim)?.let { if (isFinderOnly) it.copy(post = null) else it }
+        val captured = screenTextCapturer.capture(aim)?.asChosen()
         onScreenCaptured(captured?.screen)
-        val isAimedFirst = captured?.video != null || captured?.hasRules == true && !isFinderOnly
-        val screen = if (isAimedFirst) captured.aimed?.read() ?: captured else captured
+        val isAimedFirst = captured?.video != null || captured?.hasOpened == true || captured?.hasRules == true && !isFinderOnly
+        val screen = if (isAimedFirst) captured.aimed?.read()?.asChosen() ?: captured else captured
         screen?.video?.let { return scriptOf(it, onPostFound) }
         val result = readPost(screen, onPostFound)
         return if (screen?.isForVideos == true && result.isNothing) ScreenReadResult.Unavailable(ScreenReadFailure.NoVideoFound) else result
     }
+
+    /** This screen without what the rules found on it, if that is what was chosen. */
+    private fun ScreenText.asChosen(): ScreenText = if (isFinderOnly) copy(post = null) else this
 
     /** Whether this comes down to there being nothing to judge. The title of another video is as good as nothing. */
     private val ScreenReadResult.isNothing: Boolean
@@ -112,10 +115,6 @@ class PickedPostScreenTextReader @Inject constructor(
                 ScreenReadResult.Unavailable(ScreenReadFailure.PickerFailed(finder, it.toServiceFailure()))
             },
             ifSuccess = { text ->
-                if (screen.pointedAt().isHidden) {
-                    page.cancel()
-                    return@fold ScreenReadResult.Unavailable(ScreenReadFailure.PostHidden)
-                }
                 hasEnough.set(text == null || text.pieces.isNotEmpty() && !text.isAlone)
                 val whole = text?.let { page.await()?.wholeOf(it) }
                 (if (whole == null) text?.place else whole.place)?.let(onPostFound)

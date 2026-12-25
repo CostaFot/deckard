@@ -2,6 +2,7 @@ package com.costafotiadis.deckard.accessibility
 
 import android.Manifest
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -48,8 +49,9 @@ import javax.inject.Inject
  * Telling the post from the buttons is left to [postByRules] in the few apps there are rules for, and to
  * [com.costafotiadis.deckard.slop.PostPicker] in all the others.
  *
- * It reads nothing until it is asked, and it only listens to apps while it scrolls a list in one ([LiveList])
- * and while there is something on the screen that has to go when the app moves on ([ScreenInFront]). What a
+ * It reads nothing until it is asked, and it only listens to apps while it scrolls a list in one ([LiveList]),
+ * while there is something on the screen that has to go when the app moves on ([ScreenInFront]), and for the moment
+ * it takes to get a text out of one that only talks to a screen reader. What a
  * person types is never read: password and editable fields are skipped. The user must enable it under
  * Settings → Accessibility.
  */
@@ -88,6 +90,9 @@ class DeckardAccessibilityService : AccessibilityService() {
 
     @Volatile
     private var scrolling: LiveList? = null
+
+    @Volatile
+    private var isExploring = false
 
     /** When the last list that was scrolled was back, on the clock events are dated by. */
     @Volatile
@@ -202,9 +207,10 @@ class DeckardAccessibilityService : AccessibilityService() {
         screen.copy(aimed = aimed::await)
     }
 
-    /** The text of this [window], with the post that is meant opened if there is a link to the rest of it. */
+    /** The text of this [window], with the post that is meant opened if there is a link to the rest of it, and heard if it is hidden. */
     private suspend fun wholeTextOf(window: WindowReader, inFront: ScreenInFront): ScreenText {
         val screen = textOf(window, inFront)
+        screen.post?.hidden?.let { return if (hear(window, it, inFront)) textOf(window, inFront) else screen }
         val node = screen.post?.more ?: return screen
         val opened = openRest(window, node, inFront) ?: return screen
         return textOf(opened, inFront)
@@ -219,19 +225,64 @@ class DeckardAccessibilityService : AccessibilityService() {
         val link = cutShort.text?.linkToRest()?.second ?: return null
         val known = window.texts.firstOrNull { it.node == cutShort } ?: return null
         val start = SystemClock.elapsedRealtime()
-        isScrolling.value = true
-        try {
+        return unnoticed {
             link.onClick(View(this))
             val opened = withTimeoutOrNull(MAX_OPEN_MILLIS) { awaitOpened(window, known) }
             logDebug { "the rest of a post ${if (opened == null) "did not open" else "was there"} after ${SystemClock.elapsedRealtime() - start} ms" }
-            return opened?.also {
+            opened?.also {
                 it.pointedAt = window.pointedAt
                 inFront.follow(it)
             }
+        }
+    }
+
+    /** Does something in the app in front that must not be taken for somebody else doing it. */
+    private suspend fun <T> unnoticed(change: suspend () -> T): T {
+        isScrolling.value = true
+        try {
+            return change()
         } finally {
             backAt = SystemClock.uptimeMillis()
             isScrolling.value = false
         }
+    }
+
+    /**
+     * Finds out what is in the [node] with this number, which the app only says while somebody feels their way over the screen with
+     * a screen reader. This is one for as long as it takes, a few tenths of a second, and what it heard goes into the [window]. False
+     * when nothing was said.
+     */
+    private suspend fun hear(window: WindowReader, node: Int, inFront: ScreenInFront): Boolean {
+        val box = window.nodeAt(node).box()
+        val start = SystemClock.elapsedRealtime()
+        return unnoticed {
+            val heard = try {
+                explore(true)
+                withTimeoutOrNull(MAX_HEAR_MILLIS) { awaitSaid(window, box) }?.let { it to it.node.lines() }
+            } finally {
+                explore(false)
+            }
+            logDebug { "${heard?.first?.text?.length} letters and ${heard?.second?.size} lines of a hidden post after ${SystemClock.elapsedRealtime() - start} ms" }
+            heard?.let { (said, lines) ->
+                window.fill(node, said.text)
+                inFront.remember(LiveText(window.nodeAt(node), said.text, box), lines)
+            }
+            heard != null
+        }
+    }
+
+    /** What the app says in this [box] of the [window] once it says anything there, or null when the window is gone. */
+    private suspend fun awaitSaid(window: WindowReader, box: ScreenBox): LiveText? {
+        while (true) {
+            delay(FRAME_MILLIS)
+            val now = readAgain(window) ?: return null
+            now.texts.firstOrNull { it.box.left == box.left && it.box.top == box.top && it.box.right == box.right }?.let { return it }
+        }
+    }
+
+    private fun explore(isOn: Boolean) {
+        isExploring = isOn
+        listen()
     }
 
     /**
@@ -333,15 +384,21 @@ class DeckardAccessibilityService : AccessibilityService() {
         }
     }
 
-    /** Has Android pass on no more of what apps say than somebody here is waiting for. */
+    /**
+     * Has Android pass on no more of what apps say than somebody here is waiting for. It only lets a service that listens to
+     * something have people explore by touch.
+     */
     @Synchronized
     private fun listen() {
         val events = when {
             watchers.get() > 0 -> CHANGES
-            scrolling != null -> AccessibilityEvent.TYPE_VIEW_SCROLLED
+            scrolling != null || isExploring -> AccessibilityEvent.TYPE_VIEW_SCROLLED
             else -> 0
         }
-        serviceInfo = (serviceInfo ?: return).apply { eventTypes = events }
+        serviceInfo = (serviceInfo ?: return).apply {
+            eventTypes = events
+            flags = if (isExploring) flags or EXPLORE_BY_TOUCH else flags and EXPLORE_BY_TOUCH.inv()
+        }
     }
 
     private suspend fun WindowReader.readOnUntil(isEnough: () -> Boolean): WebPage {
@@ -409,6 +466,8 @@ class DeckardAccessibilityService : AccessibilityService() {
         const val MAX_SCROLL_MILLIS = 12_000L
         const val MAX_BACK_MILLIS = 20_000L
         const val MAX_OPEN_MILLIS = 1_500L
+        const val MAX_HEAR_MILLIS = 1_500L
+        const val EXPLORE_BY_TOUCH = AccessibilityServiceInfo.FLAG_REQUEST_TOUCH_EXPLORATION_MODE
         const val LETTERS_TO_KNOW_IT_BY = 60
         const val FRAME_MILLIS = 32L
         const val LATE_MILLIS = 250L

@@ -137,8 +137,9 @@ over it meanwhile, and that never leaves the phone. Somewhere past 5,000 words h
 the part you can see.
 
 X cuts a long post short. He follows its **Show more** link for you and leaves the post open. Once a post is on a page
-of its own X no longer says what is in it, so call him in the feed. The replies under it are fine. Some posts X
-translates by itself, and then the translation is what he judges.
+of its own, X only says what is in it to a screen reader. So he switches Android's explore by touch on, which is what
+screen readers use, and off again some 0.2 seconds later. That happens on such a page and nowhere else, and only when you
+call him. Some posts X translates by itself, and then the translation is what he judges.
 
 Of anything over 5,000 words he checks only the start, so one text costs $2.50 at most. The limit is
 yours to pick in the settings, up to none at all.

@@ -533,6 +533,9 @@ class AppRulesTest {
 
         assertEquals(certain(LONG), find(X, *feed)?.wherever())
         assertEquals(certain("The one after"), pointedAt(2000, *feed, app = X)?.wherever())
+
+        val showLess = node("Show less", top = 1900, bottom = 2000, left = 360, right = 720, depth = 1, type = "android.widget.Button")
+        assertEquals(certain(LONG), find(X, *feed, showLess)?.wherever())
     }
 
     @Test
@@ -567,21 +570,21 @@ class AppRulesTest {
     }
 
     @Test
-    fun `X says nothing of a post that was opened, and still gives the replies to it`() {
-        fun page(bottomOfPost: Int) = arrayOf(
+    fun `X gives a post that was opened once it says what is in there, and before that where it is`() {
+        fun page(bottomOfPost: Int, said: String? = null) = arrayOf(
             node(null, id = "PostDetail"),
             node(null, top = 0, bottom = HEIGHT, depth = 1, scrolls = true),
-            node(null, top = 500, bottom = bottomOfPost, left = 24, right = 1044, depth = 2),
+            node(said, top = 500, bottom = bottomOfPost, left = 24, right = 1044, depth = 2),
             node("Like", top = bottomOfPost, bottom = bottomOfPost + 100, left = 0, right = 190, depth = 2),
             node("Share", top = bottomOfPost, bottom = bottomOfPost + 100, left = 930, right = WIDTH, depth = 2),
             *postOnX(LONG, bottomOfPost + 100, HEIGHT, depth = 2),
         )
-        fun isHidden(bottomOfPost: Int) = screenText(screen(*page(bottomOfPost), app = X)).isHidden
 
-        assertEquals(true, isHidden(bottomOfPost = 1500))
+        assertEquals(2, find(X, *page(1500))?.hidden)
         assertEquals("", find(X, *page(1500))?.text)
-        assertEquals(false, isHidden(bottomOfPost = 700))
-        assertEquals(certain(LONG), find(X, *page(700))?.wherever())
+        assertEquals(certain("A short one"), find(X, *page(1500, "A short one"))?.wherever())
+        assertEquals(500, find(X, *page(1500, "A short one"))?.place?.text?.top)
+        listOf(null, "A short one").forEach { assertEquals(certain(LONG), find(X, *page(700, it))?.wherever()) }
     }
 
     @Test
