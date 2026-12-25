@@ -3,12 +3,14 @@ package com.costafotiadis.deckard.slop
 import com.costafotiadis.common.coroutine.DispatcherProvider
 import com.costafotiadis.deckard.BuildConfig
 import com.costafotiadis.deckard.accessibility.PageReader
+import com.costafotiadis.deckard.accessibility.SCROLL_VIEW
 import com.costafotiadis.deckard.accessibility.ScreenNodes
 import com.costafotiadis.deckard.accessibility.ScreenPoint
 import com.costafotiadis.deckard.accessibility.ScreenText
 import com.costafotiadis.deckard.accessibility.ScreenTextCapturer
 import com.costafotiadis.deckard.accessibility.TextPlace
 import com.costafotiadis.deckard.accessibility.WebPage
+import com.costafotiadis.deckard.accessibility.isPage
 import com.costafotiadis.deckard.accessibility.screenText
 import com.costafotiadis.deckard.di.NetworkModule
 import com.costafotiadis.deckard.keys.AiAddress
@@ -55,12 +57,14 @@ import kotlin.time.measureTimedValue
  * missing. The rules are checked on every run, since that costs nothing. An AI is only asked when
  * `ASK_TIMES` says how many times to ask about each screen. That is Claude, or the `ASK_MODEL` at `ASK_ADDRESS`.
  * `ASK_CLAUDE` is what check.py, which is kept with the screens, calls the same thing. With `ASK_AIMS=1` Claude is asked
- * once about each screen, to see whether a text is found wherever in it somebody points.
+ * once about each screen, to see whether a text is found wherever in it somebody points. `ASK_MODE` is the
+ * [FindMode] to do that in, by its key, and without one it is the default.
  */
 class SavedScreensTest {
 
     private val folder = File(System.getenv("SAVED_SCREENS") ?: "../screenshots/picker")
     private val json = Json { ignoreUnknownKeys = true }
+    private val mode = FindMode.fromKey(System.getenv("ASK_MODE"))
     private val client = NetworkModule.providesOkHttpClient(HttpLoggingInterceptor())
 
     @Test
@@ -92,7 +96,7 @@ class SavedScreensTest {
 
         val answers = screens.flatMap { screen -> List(runs) { screen } }.map { screen ->
             async(Dispatchers.IO) {
-                atOnce.withPermit { measureTimedValue { read(screen, FindMode.RulesAndFinder, picker) } }.let { Triple(screen, it.value, it.duration) }
+                atOnce.withPermit { measureTimedValue { read(screen, mode, picker) } }.let { Triple(screen, it.value, it.duration) }
             }
         }.awaitAll()
 
@@ -115,14 +119,14 @@ class SavedScreensTest {
     /** Where in the text is pointed at makes no difference to what is asked, so that only costs one question for each screen. */
     @Test
     fun `whatever part of a text somebody points at, nine in ten times whoever is asked finds that text`() = runBlocking {
-        val screens = screens().filterNot { it.label.hasRules }
+        val screens = screens().filter { mode == FindMode.FinderOnly || !it.label.hasRules }
         assumeTrue("ASK_AIMS is not set", System.getenv("ASK_AIMS") == "1")
         val remembering = client.newBuilder().addInterceptor(Remembering()).build()
         val picker = ClaudePostPicker(NetworkModule.providesAnthropicService(remembering, json), PostQuestions(json, IoDispatchers), keyOfTheBuild())
         val atOnce = Semaphore(PARALLEL_CALLS)
 
         val misses = screens.map { screen ->
-            async(Dispatchers.IO) { atOnce.withPermit { missesAt(screen, FindMode.RulesAndFinder, picker) } }
+            async(Dispatchers.IO) { atOnce.withPermit { missesAt(screen, mode, picker) } }
         }.awaitAll().filterNotNull()
 
         misses.flatten().forEach(::println)
@@ -180,7 +184,7 @@ class SavedScreensTest {
     }
 
     private fun textOf(nodes: ScreenNodes): ScreenText {
-        val hasRest = nodes.nodes.any { it.role != null || it.beyond }
+        val hasRest = nodes.nodes.any { it.role != null || it.beyond || it.type == SCROLL_VIEW && it.isPage(nodes.app) }
         return screenText(nodes).copy(rest = PageReader { WebPage(nodes) }.takeIf { hasRest })
     }
 

@@ -93,6 +93,8 @@
     <string name="settings_find_rules_and_finder">Rules, then %1$s</string>
     <string name="settings_find_rules_and_finder_detail">%1$s takes out what the rules left in. That adds about a second.</string>
     <string name="settings_find_rules_and_finder_detail_other">%1$s takes out what the rules left in. That adds however long it takes to answer.</string>
+    <string name="settings_find_finder">%1$s, take the wheel</string>
+    <string name="settings_find_finder_detail">My rules stay out of it. %1$s gets the start and end of every text on the screen, emails too, and is wrong a bit more often.</string>
     <string name="settings_finder_title">Who I ask</string>
     <string name="settings_finder_detail">Whoever you pick finds the post, and gets the start and end of every text on your screen for it. Pangram judges either way.</string>
     <string name="settings_finder_claude_detail">Haiku, the one I was made with.</string>

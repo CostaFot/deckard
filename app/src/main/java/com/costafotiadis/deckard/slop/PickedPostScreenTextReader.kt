@@ -30,7 +30,8 @@ import kotlin.time.measureTimedValue
  * In an app Deckard has rules for the post comes with the text ([RulesPost]), and [FindMode] says
  * whether a [PostPicker] goes over it as well. Any other app is the picker's from the start. With
  * [FindMode.Rules] nothing from an app that has rules is ever shown to the picker, not even a screen
- * the rules can make nothing of: that is what the setting promises, and one of those apps is email.
+ * the rules can make nothing of: that is what the setting promises, and one of those apps is email. With
+ * [FindMode.FinderOnly] it is the other way round, and those apps are read like any other.
  *
  * With a video in front it is what is said in there that counts ([VideoInFront]), and nobody has to be asked about that.
  */
@@ -46,13 +47,16 @@ class PickedPostScreenTextReader @Inject constructor(
         if (!screenTextCapturer.isAvailable) {
             return ScreenReadResult.Unavailable(ScreenReadFailure.NoAccessibilityService)
         }
-        val captured = screenTextCapturer.capture(aim)
+        val captured = screenTextCapturer.capture(aim)?.let { if (isFinderOnly) it.withoutRules() else it }
         onScreenCaptured(captured?.screen)
         val screen = if (captured?.hasRules == true || captured?.video != null) captured.aimed?.read() ?: captured else captured
         screen?.video?.let { return scriptOf(it, onPostFound) }
         val result = readPost(screen, onPostFound)
         return if (screen?.isForVideos == true && result.isNothing) ScreenReadResult.Unavailable(ScreenReadFailure.NoVideoFound) else result
     }
+
+    /** This screen as one of an app there are no rules for. That a post on it goes on out of sight is still known. */
+    private fun ScreenText.withoutRules(): ScreenText = copy(hasRules = false, post = null)
 
     /** Whether this comes down to there being nothing to judge. The title of another video is as good as nothing. */
     private val ScreenReadResult.isNothing: Boolean
@@ -84,6 +88,7 @@ class PickedPostScreenTextReader @Inject constructor(
     }
 
     private val isRulesOnly: Boolean get() = findModeStore.selected.value == FindMode.Rules
+    private val isFinderOnly: Boolean get() = findModeStore.selected.value == FindMode.FinderOnly
 
     /**
      * The text the picker names, and on a web page the rest of it ([WebPage]). The page is read while the
@@ -91,11 +96,14 @@ class PickedPostScreenTextReader @Inject constructor(
      * a comment or a review is short enough to have been read by then. On a page with many texts the picker can
      * name several, and only one of them is judged, so where that is waits for the page as well. When somebody is
      * still pointing at the text the picker is asked all the same, but where to read the page from has to wait for them.
+     *
+     * Only the rules know how to scroll through a long post ([longPost]), so without them there is no more of it than
+     * the part on the screen.
      */
     private suspend fun picked(screen: ScreenText, onPostFound: (TextPlace) -> Unit): ScreenReadResult = coroutineScope {
         val hasEnough = AtomicBoolean()
         val finder = postPicker.finder
-        val page = async { (screen.aimed?.read() ?: screen).rest?.read(isEnough = hasEnough::get) }
+        val page = async { screen.pointedAt().rest?.read(isEnough = hasEnough::get) }
         val (picked, took) = measureTimedValue { postPicker.pick(screen) }
         picked.fold(
             ifError = {
@@ -109,10 +117,13 @@ class PickedPostScreenTextReader @Inject constructor(
                 (if (whole == null) text?.place else whole.place)?.let(onPostFound)
                 val said = whole?.text ?: text?.text.orEmpty()
                 logDebug { "picked ${wordCount(text?.text.orEmpty())} words in $took, ${wordCount(said)} with the rest" }
-                found(said)
+                found(said, partOf = PartOf.Post.takeIf { screen.pointedAt().long != null })
             },
         )
     }
+
+    /** This screen with the text in the middle that somebody points at, once they have if they still are. */
+    private suspend fun ScreenText.pointedAt(): ScreenText = aimed?.read() ?: this
 
     private fun WebPage.wholeOf(picked: PickedText): PageText? =
         if (picked.pieces.isEmpty()) textAround(picked.notice) else wholeText(picked.pieces, picked.isAlone, picked.notice)

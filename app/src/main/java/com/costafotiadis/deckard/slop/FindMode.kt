@@ -18,12 +18,16 @@ enum class FindMode(val key: String) {
 
     /** The [Finder] goes over the post the rules found and takes out what they left in. */
     RulesAndFinder("rules_and_claude"),
+
+    /** The [Finder] gets the whole screen, the way it does in an app without rules. */
+    FinderOnly("finder_only"),
     ;
 
     /** What to call this with [finder] in force. */
     fun label(finder: Finder): TextResource = when (this) {
         Rules -> TextResource.simple(R.string.settings_find_rules)
         RulesAndFinder -> TextResource.simple(R.string.settings_find_rules_and_finder, finder.label)
+        FinderOnly -> TextResource.simple(R.string.settings_find_finder, finder.label)
     }
 
     /** What it means. How long Claude takes is known, and how long another AI does is not. */
@@ -36,6 +40,7 @@ enum class FindMode(val key: String) {
             },
             finder.label,
         )
+        FinderOnly -> TextResource.simple(R.string.settings_find_finder_detail, finder.label)
     }
 
     companion object {

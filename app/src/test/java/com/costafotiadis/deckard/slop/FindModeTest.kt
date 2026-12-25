@@ -12,7 +12,7 @@ class FindModeTest {
     @Test
     fun `every mode comes back from its own key`() {
         FindMode.entries.forEach { mode -> assertSame(mode, FindMode.fromKey(mode.key)) }
-        assertEquals(listOf("rules", "rules_and_claude"), FindMode.entries.map { it.key })
+        assertEquals(listOf("rules", "rules_and_claude", "finder_only"), FindMode.entries.map { it.key })
     }
 
     @Test
@@ -27,5 +27,6 @@ class FindModeTest {
         assertEquals(TextResource.simple(R.string.settings_find_rules_and_finder, "Claude"), FindMode.RulesAndFinder.label(Finder.Claude))
         assertEquals(TextResource.simple(R.string.settings_find_rules_and_finder, "OpenAI"), FindMode.RulesAndFinder.label(other))
         assertEquals(TextResource.simple(R.string.settings_find_rules_detail, "OpenAI"), FindMode.Rules.detail(other))
+        assertEquals(TextResource.simple(R.string.settings_find_finder, "OpenAI"), FindMode.FinderOnly.label(other))
     }
 }

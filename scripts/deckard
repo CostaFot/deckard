@@ -15,7 +15,7 @@
 #   scripts/deckard summon                              double tap his hat: judge the post on screen
 #   scripts/deckard circle <x> <y>                      hold his hat, then tap there: judge that text
 #   scripts/deckard read [file.json]                    save the text he would read off this screen
-#   scripts/deckard mode [rules|claude]                 how he finds the text in the apps he knows
+#   scripts/deckard mode [rules|claude|wheel]           how he finds the text in the apps he knows
 #   scripts/deckard limit [1000|5000|10000|none]        the most words of one text he checks
 #   scripts/deckard dismiss                             send him away
 #   scripts/deckard shot [file.png]                     screencap to a file
@@ -31,6 +31,7 @@ readonly SVC_LABEL="Deckard screen context"   # android:label, what dumpsys prin
 readonly MODE_RULES="Rules only"
 # Named after whoever is asked, which need not be Claude.
 readonly MODE_CLAUDE="Rules, then [^\"]*"
+readonly MODE_WHEEL="[^\"]*, take the wheel"
 readonly LIMIT_NONE="No limit"
 # The door is the setup screen's row into the settings screen; a mark is a line only
 # that screen says, which is what tells the two apart — the door's own title is on
@@ -273,7 +274,8 @@ cmd_mode() {
     case ${1:-} in
         rules)  label=$MODE_RULES ;;
         claude) label=$MODE_CLAUDE ;;
-        *)      die "mode is rules or claude" ;;
+        wheel)  label=$MODE_WHEEL ;;
+        *)      die "mode is rules, claude or wheel" ;;
     esac
     cmd_dismiss
     open_settings

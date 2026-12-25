@@ -70,7 +70,7 @@ what fails when one is missing.
 **`scripts/deckard` drives the debug build on a connected device** and is the fast way to see a
 change working: `install [ai|assisted|human|mixed]` (build, install, re-grant, wait for the
 accessibility service to bind), `grant`, `start` / `stop` / `dismiss`, `summon` (a double tap on
-his hat), `circle <x> <y>` (hold his hat, then tap there), `read [file.json]` (save the text he would read off this screen), `mode [rules|claude]` (how
+his hat), `circle <x> <y>` (hold his hat, then tap there), `read [file.json]` (save the text he would read off this screen), `mode [rules|claude|wheel]` (how
 he finds the text — see *Screen reading* below), `limit [1000|5000|10000|none]` (the most of one text
 he checks — see *Slop detection* below), `shot`, `log`. It is *On a device* below,
 automated — including both traps that make the accessibility setting silently revert, and the rebind
@@ -419,6 +419,13 @@ key does not go through `DeckardVoice`: somebody is there to put something right
        sentence. With no piece in doubt it is not asked at all, which is everything on LinkedIn: a post there
        is one piece, and how an article is built tells it from the rest. An email does have long pieces that
        are not the text.
+       **Claude, take the wheel** (`FinderOnly`, COS-670) leaves the rules out: the reader drops what they found
+       (`withoutRules`), and those apps go the way of every other app below. An inbox goes to Claude as well then. How
+       a screen is read stays the same, and so do videos, since there is nothing on that screen to find. Only the rules know
+       how to scroll through a long post on Reddit, so of one he judges what is on the screen and says so. On the 123
+       saved screens of apps with rules it got 313 of 369 answers right on 2026-12-25, where the rules get all of
+       them. It takes the text next to the one in the middle, or keeps a label such as "Level 1 comment by". Half
+       of the answers took under 0.8 s, for a fiftieth of a cent each. With thinking on it was some twenty more, in 2.6 s.
     4. **Every other app goes to Claude Haiku whole**, whichever mode is on. It gets a numbered list
        with how each piece starts and ends (`PostPickerPrompt`) and answers with what kind of screen it
        is and the numbers of the pieces somebody wrote to be read, held to a JSON schema. It never

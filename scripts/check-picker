@@ -4,11 +4,13 @@
     scripts/check-picker                                    Claude, three times about each screen
     scripts/check-picker 1                                  the same, once
     scripts/check-picker 0 --pointing                       Claude, once, and then somebody points at each text
+    scripts/check-picker --mode wheel                       Claude, without the rules for the apps that have any
     scripts/check-picker --address api.openai.com --model <name> --key-from OPENAI_API_KEY
     scripts/check-picker --address localhost:11434 --model <name> --at-once 1
 
 Any AI that takes questions the way OpenAI does will do, and the address is what the app takes for one. It is
 tried out on the test screen first, like in the app, and one that fails there is not asked any further.
+--mode is what scripts/deckard calls the same thing: rules, claude (the default, both) or wheel (no rules).
 With --pointing what is scored is whether a text is found by its top, its middle and its end.
 --key-from is the name a key has in local.properties, so that no key ends up in a command. A computer that
 answers one question at a time wants --at-once 1. Every kind of screen has to come out right nine times in ten.
@@ -22,6 +24,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 TEST = 'com.costafotiadis.deckard.slop.SavedScreensTest'
+MODES = {'rules': 'rules', 'claude': 'rules_and_claude', 'wheel': 'finder_only'}  # FindMode's keys
 
 
 def main():
@@ -32,6 +35,7 @@ def main():
     parser.add_argument('--key-from', metavar='NAME')
     parser.add_argument('--at-once', type=int)
     parser.add_argument('--pointing', action='store_true')
+    parser.add_argument('--mode', choices=MODES, default='claude')
     asked = parser.parse_args()
     if bool(asked.address) != bool(asked.model):
         parser.error('another AI takes both --address and --model')
@@ -49,7 +53,7 @@ def main():
         sys.exit(f'There are no saved screens in {screens}.')
     settings = dict(line.split('=', 1) for line in (main_checkout / 'local.properties').read_text().splitlines() if '=' in line)
 
-    env = dict(os.environ, SAVED_SCREENS=str(screens), ASK_TIMES=str(asked.times))
+    env = dict(os.environ, SAVED_SCREENS=str(screens), ASK_TIMES=str(asked.times), ASK_MODE=MODES[asked.mode])
     env.setdefault('ANDROID_HOME', settings['sdk.dir'])
     for name in ('ASK_ADDRESS', 'ASK_MODEL', 'ASK_KEY', 'ASK_AT_ONCE', 'ASK_AIMS'):
         env.pop(name, None)

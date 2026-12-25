@@ -141,6 +141,39 @@ class PickedPostScreenTextReaderTest {
     }
 
     @Test
+    fun `leaves the rules out of it when Claude is to take the wheel`() = runTest {
+        mode.value = FindMode.FinderOnly
+        givenScreen(KNOWN_APP.copy(post = KNOWN_APP.post?.copy(place = PLACE)))
+
+        assertText("Picked")
+        assertEquals(listOf("captured", "released", "asked about the screen"), orderOfReading())
+
+        picker.isReady = false
+        assertUnavailable(ScreenReadFailure.PickerFailed(Finder.Claude, ServiceFailure.NoKey))
+    }
+
+    @Test
+    fun `without the rules a long post is not scrolled, and he says that there is more of it`() = runTest {
+        mode.value = FindMode.FinderOnly
+        val long = KNOWN_APP.copy(long = PostReader { error("scrolled") })
+
+        givenScreen(long)
+        assertEquals(ScreenReadResult.Text("Picked", partOf = PartOf.Post), reader.read {})
+
+        givenScreen(KNOWN_APP.copy(aimed = { long }))
+        assertEquals(ScreenReadResult.Text("Picked", partOf = PartOf.Post), reader.read {})
+    }
+
+    @Test
+    fun `a video is judged by its transcript even when Claude is to take the wheel`() = runTest {
+        mode.value = FindMode.FinderOnly
+        givenVideo(VideoScript.Found("All that is said", isWhole = true))
+
+        assertText("All that is said")
+        assertEquals(listOf("captured", "read up to 5000 words"), order)
+    }
+
+    @Test
     fun `what the rules found stands when Claude has no key, no answer or nothing left`() = runTest {
         givenScreen(KNOWN_APP)
 

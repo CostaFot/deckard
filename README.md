@@ -102,6 +102,12 @@ He has rules of his own for Reddit, LinkedIn and Gmail. Pick **Rules only** in t
 from those three goes to Claude, and he answers a second sooner. Any other app needs Claude, or the AI in
 its place, either way.
 
+**Claude, take the wheel** is the other way round: no rules anywhere, so those three are read like any other
+app, and Claude gets the start and end of every text on the screen there too, your inbox if that is what is
+open. On 123 saved screens of Reddit and LinkedIn, asked three times about each, it was right 85% of the time,
+where the rules are right on all of them. It takes most of a second, and of a long Reddit post he judges only
+the part on the screen.
+
 ## YouTube
 
 On YouTube he judges what is said in a video. Open one, and double tap his hat while the title is on the
