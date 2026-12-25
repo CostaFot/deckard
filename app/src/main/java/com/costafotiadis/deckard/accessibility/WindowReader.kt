@@ -19,9 +19,13 @@ internal class WindowReader(private val root: AccessibilityNodeInfo, private val
     private val app = root.packageName?.toString().orEmpty()
     private var count = 0
 
-    /** Where the text is that is meant. That is the middle of the screen, until somebody points at another one. */
+    /** Where the text is that somebody means, once they have pointed at it. */
     @Volatile
-    var middle = ScreenPoint(width / 2, height / 2)
+    var pointedAt: ScreenPoint? = null
+
+    /** Where the text is that is meant. That is the middle of the screen, until somebody points at another one. */
+    val middle: ScreenPoint get() = pointedAt ?: ScreenPoint(width / 2, height / 2)
+
     private val top = copy(root, place = 0, parent = null)
 
     init {
@@ -30,7 +34,7 @@ internal class WindowReader(private val root: AccessibilityNodeInfo, private val
     }
 
     /** Everything read so far. */
-    val nodes: ScreenNodes get() = ScreenNodes(app, width, height, live().map { it.copy }, middle)
+    val nodes: ScreenNodes get() = ScreenNodes(app, width, height, live().map { it.copy }, pointedAt)
 
     /** The live node that [nodes] has a copy of at this [index]. */
     fun nodeAt(index: Int): AccessibilityNodeInfo = live()[index].info

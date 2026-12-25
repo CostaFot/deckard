@@ -159,7 +159,7 @@ class SavedScreensTest {
 
     /** What he would judge on this [screen], or what he would when somebody points [at] a place on it while it is being read. */
     private suspend fun read(screen: SavedScreen, mode: FindMode, picker: PostPicker, at: ScreenPoint? = null): Found {
-        val text = if (at == null) screen.text else screen.text.copy(aimed = { textOf(screen.nodes.copy(middle = at)) })
+        val text = if (at == null) screen.text else screen.text.copy(aimed = { textOf(screen.nodes.copy(pointedAt = at)) })
         val capturer = ScreenTextCapturer().apply { setHandler { text } }
         val store = mockk<FindModeStore> { every { selected } returns MutableStateFlow(mode) }
         var place: TextPlace? = null

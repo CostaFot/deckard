@@ -266,6 +266,55 @@ class AppRulesTest {
     }
 
     @Test
+    fun `LinkedIn gives the comment under a post in the feed to whoever points at it, however short it is`() {
+        val short = "Frozen parsnips. Don't tell anyone."
+        fun pointedAt(y: Int, post: String = LONG, comment: String = short) = pointedAt(y, *postWithComment(post, comment))?.text
+
+        assertEquals(short, pointedAt(1500))
+        assertEquals("on the job of who wrote it", short, pointedAt(1400))
+        assertEquals("on the post", LONG, pointedAt(600))
+        assertEquals("on the name of its author", LONG, pointedAt(320))
+        assertEquals("on its picture", LONG, pointedAt(900))
+        assertEquals("on its buttons", LONG, pointedAt(1250))
+        assertEquals("$LONG and more", pointedAt(1500, comment = "$LONG and more"))
+        assertEquals("a short post over a long comment", "Read this", pointedAt(900, post = "Read this", comment = LONG))
+    }
+
+    @Test
+    fun `LinkedIn gives the post for a double tap on a short comment under it`() {
+        assertEquals(certain(LONG), find(LINKEDIN, *postWithComment(LONG, "Well said"))?.wherever())
+    }
+
+    @Test
+    fun `LinkedIn gives the comment that is pointed at with its post off the screen, and on the page of the post`() {
+        val comment = arrayOf(list(), row(300, 700), *comment("Well said", 300))
+
+        assertEquals("Well said", pointedAt(500, *comment)?.text)
+        assertEquals("on the job of who wrote it", "Well said", pointedAt(400, *comment)?.text)
+    }
+
+    @Test
+    fun `LinkedIn gives the few words somebody passes on a long post with only when those are pointed at`() {
+        val nodes = arrayOf(
+            list(),
+            row(300, 2300),
+            node("Jane Smith", top = 300, bottom = 440, left = 180, right = 700, depth = 2),
+            words("So true!", 450, 600),
+            node("Kim Jones", top = 620, bottom = 760, left = 200, right = 700, depth = 2),
+            node(LONG, top = 780, bottom = 1000, left = 40, right = 1040, depth = 2),
+            node("How to nod", top = 1100, bottom = 1150, left = 120, right = 540, depth = 2),
+            node("·", top = 1100, bottom = 1150, left = 550, right = 570, depth = 2),
+            node("8 pages", top = 1100, bottom = 1150, left = 590, right = 730, depth = 2),
+            node("Page 1", top = 1200, bottom = 2000, left = 40, right = 1040, depth = 2),
+        )
+
+        assertEquals("So true!", pointedAt(500, *nodes)?.text)
+        assertEquals(LONG, pointedAt(350, *nodes)?.text)
+        assertEquals(LONG, pointedAt(900, *nodes)?.text)
+        assertEquals("under the name of a document", LONG, pointedAt(1500, *nodes)?.text)
+    }
+
+    @Test
     fun `LinkedIn gives all there is of an article`() {
         val post = find(
             LINKEDIN,
@@ -405,7 +454,7 @@ class AppRulesTest {
         val screen = screen(list(), row(300, 900), words("Above. $LONG", 300, 900), row(920, 1500), words("In the middle. $LONG", 920, 1500), app = REDDIT)
 
         assertEquals("In the middle. $LONG", screenText(screen).post?.text)
-        assertEquals("Above. $LONG", screenText(screen.copy(middle = ScreenPoint(WIDTH / 2, 600))).post?.text)
+        assertEquals("Above. $LONG", screenText(screen.copy(pointedAt = ScreenPoint(WIDTH / 2, 600))).post?.text)
     }
 
     @Test
@@ -483,6 +532,32 @@ class AppRulesTest {
     private fun RulesPost.wherever() = copy(place = null)
 
     private fun find(app: String, vararg nodes: NodeText) = screenText(screen(*nodes, app = app)).post
+
+    private fun pointedAt(y: Int, vararg nodes: NodeText) =
+        screenText(screen(*nodes, app = LINKEDIN).copy(pointedAt = ScreenPoint(WIDTH / 2, y))).post
+
+    /** An entry in the feed on LinkedIn, laid out the way it is there. */
+    private fun postWithComment(post: String, comment: String) = arrayOf(
+        list(),
+        row(300, 1700),
+        node("Jane Smith", top = 300, bottom = 360, left = 200, right = 700, depth = 2),
+        words(post, 400, 700),
+        node("View image", top = 710, bottom = 1190, left = 40, right = 1040, depth = 2),
+        *listOf("Like", "Comment", "Repost", "Send").mapIndexed { i, button ->
+            node(button, top = 1200, bottom = 1300, left = 40 + i * 200, right = 200 + i * 200, depth = 2)
+        }.toTypedArray(),
+        *comment(comment, top = 1300),
+    )
+
+    private fun comment(text: String, top: Int) = arrayOf(
+        node("View Kim's profile", top = top, bottom = top + 140, left = 10, right = 150, depth = 2),
+        node("Kim Jones", top = top + 20, bottom = top + 70, left = 150, right = 500, depth = 2),
+        node("Has had one job after another for longer than Kim can remember", top = top + 75, bottom = top + 120, left = 150, right = 1040, depth = 2),
+        node(text, top = top + 140, bottom = top + 280, left = 150, right = 1040, depth = 2),
+        node("Like", top = top + 300, bottom = top + 360, left = 160, right = 220, depth = 2),
+        node("1", top = top + 306, bottom = top + 350, left = 240, right = 260, depth = 2),
+        node("Reply", top = top + 280, bottom = top + 390, left = 280, right = 380, depth = 2),
+    )
 
     private fun read(app: String, vararg nodes: NodeText) = screenText(screen(*nodes, app = app)).items.map { it.text }
 

@@ -121,7 +121,7 @@ internal data class NodeText(
 
 /**
  * The nodes of [app]'s window, parents before their children, on a display [width] by [height] pixels. The text
- * that is meant is the one at [middle], which is that of the screen unless somebody pointed at another one.
+ * that is meant is the one in the [middle], which is that of the screen unless somebody [pointedAt] another one.
  */
 @Serializable
 internal data class ScreenNodes(
@@ -129,8 +129,10 @@ internal data class ScreenNodes(
     val width: Int,
     val height: Int,
     val nodes: List<NodeText>,
-    val middle: ScreenPoint = ScreenPoint(width / 2, height / 2),
+    val pointedAt: ScreenPoint? = null,
 ) {
+
+    val middle: ScreenPoint get() = pointedAt ?: ScreenPoint(width / 2, height / 2)
 
     /** Without the ones that cannot be seen there. */
     val onScreen: List<NodeText> by lazy { nodes.filterNot { it.beyond } }
@@ -228,7 +230,7 @@ internal fun screenText(screen: ScreenNodes): ScreenText {
         items = pieces.map { ScreenTextItem(it.text.trim(), it.top, it.bottom, it.isWhole, it.nodes, it.inPage, it.place, it.isButton) },
         height = screen.height,
         hasRules = hasRules(screen.app),
-        post = postByRules(screen.app, pieces, middle = screen.middle.y),
+        post = postByRules(screen.app, pieces, middle = screen.middle.y, isPointedAt = screen.pointedAt != null),
         middle = screen.middle.y,
     )
 }

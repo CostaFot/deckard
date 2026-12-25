@@ -9,15 +9,16 @@ internal fun hasRules(app: String): Boolean = app in setOf(REDDIT, LINKEDIN, GMA
 /**
  * Finds the post in the [middle] of the screen from what is known about [app], for the few big apps
  * worth knowing it about. Null means there are no rules for this app, or that its screen does not
- * look the way they expect, and either way it is read like the screen of any other app.
+ * look the way they expect, and either way it is read like the screen of any other app. When the middle
+ * [isPointedAt], somebody chose the text there themselves.
  *
  * Keep them this small. The first reader was nothing but rules, a set for each app, and was given up
  * because every change to an app broke it. Here a rule that stops matching only leaves the screen to
  * Claude, unless somebody chose to do without ([com.costafotiadis.deckard.slop.FindMode.Rules]).
  */
-internal fun postByRules(app: String, pieces: List<TextPiece>, middle: Int): RulesPost? = when (app) {
+internal fun postByRules(app: String, pieces: List<TextPiece>, middle: Int, isPointedAt: Boolean): RulesPost? = when (app) {
     REDDIT -> redditPost(pieces, middle)
-    LINKEDIN -> linkedInPost(pieces, middle)
+    LINKEDIN -> linkedInPost(pieces, middle, isPointedAt)
     GMAIL -> gmailPost(pieces, middle)
     else -> null
 }
@@ -171,13 +172,14 @@ internal fun withoutRedditLabels(text: String): String? {
  * On LinkedIn every post and comment is an entry of a list, and what its author wrote is one piece, the
  * only long one in there. With two of those, a post and the one it passes on, the one closest to the
  * middle is meant, and with none there is nothing to judge. An entry of one short line, such as the
- * button that sorts the comments, is passed over for the closest one.
+ * button that sorts the comments, is passed over for the closest one. Whoever [isPointedAt] a text means that
+ * one, even when it is too short to judge ([textAt]).
  *
  * An article is a page of its own, with comments at the end of it. All the sentences on the screen are what
  * there is to go by when the rest cannot be read, and the paragraph closest to the middle says which text
  * is meant when it can. The author is a button over the first one, with a job that can run to a few lines.
  */
-private fun linkedInPost(pieces: List<TextPiece>, middle: Int): RulesPost? {
+private fun linkedInPost(pieces: List<TextPiece>, middle: Int, isPointedAt: Boolean): RulesPost? {
     val onLinkedIn = pieces.filterNot { it.inPage }
     val entries = onLinkedIn.groupBy { it.row }.values.filter { it.size > 1 || it.first().words >= MIN_WORDS_TO_DETECT }
     val row = entries.flatten().rowNearest(middle) ?: onLinkedIn.rowNearest(middle) ?: return null
@@ -189,9 +191,45 @@ private fun linkedInPost(pieces: List<TextPiece>, middle: Int): RulesPost? {
         return onScreen.copy(certain = onScreen.pieces, nodes = (paragraph ?: article.maxBy { it.words }).nodes)
     }
 
-    val post = entry.filter { it.words >= MIN_WORDS_TO_DETECT }.minByOrNull { gap(it.top, it.bottom, middle) } ?: entry.maxBy { it.words }
+    val post = if (isPointedAt) entry.textAt(middle) else entry.longNearest(middle) ?: entry.maxBy { it.words }
     val text = post.text.trim()
     return RulesPost(pieces = listOf(text), text = text, certain = listOf(text), place = post.place)
+}
+
+/**
+ * The text in this entry on LinkedIn that somebody means who points [middle] pixels down. In the feed a post can
+ * come with a comment under its buttons, and then it is the one of the two that they point at.
+ *
+ * What the author wrote is the first of the widest pieces in there, unless that is the job of whoever comments, which
+ * comes right over it. Pointed at, it counts however short it is. A name or a picture stands for the text it belongs
+ * to, and with a post that passes on another one that is the closest one long enough to judge.
+ */
+private fun List<TextPiece>.textAt(middle: Int): TextPiece {
+    val comment = drop(sizeOfPost())
+    val part = if (comment.isEmpty() || middle < comment.minOf { it.top }) dropLast(comment.size) else comment
+    val widest = part.maxOf { it.width }
+    val first = part.indexOfFirst { it.width == widest }
+    val written = part.getOrNull(first + 1)?.takeIf { it.width == widest } ?: part[first]
+    return written.takeIf { middle in it.top..it.bottom } ?: part.longNearest(middle) ?: written
+}
+
+/**
+ * How many pieces of this entry on LinkedIn are the post, the buttons under it included. Those are the only ones side
+ * by side with a comment after them, which is as wide as a text is. The name of a document and how many pages it has
+ * are next to each other as well, with a dot in between.
+ */
+private fun List<TextPiece>.sizeOfPost(): Int {
+    val ends = (BUTTONS_OF_A_POST..size).filter { end ->
+        val buttons = subList(end - BUTTONS_OF_A_POST, end)
+        buttons.zipWithNext().all { (one, next) -> next.isRightOf(one) } && buttons.all { it.text.any(Char::isLetterOrDigit) }
+    }
+    return ends.lastOrNull { end -> drop(end).any { it.width > (it.row?.width ?: 0) / 2 } } ?: size
+}
+
+private fun TextPiece.isRightOf(other: TextPiece): Boolean {
+    val box = place?.text ?: return false
+    val before = other.place?.text ?: return false
+    return box.left >= before.right && box.top == before.top && box.bottom == before.bottom
 }
 
 /**
@@ -226,6 +264,13 @@ private fun List<TextPiece>.rowNearest(middle: Int): ListRow? =
 /** How far [middle] is from what runs from [top] to [bottom], which is nothing when it is in there. */
 private fun gap(top: Int, bottom: Int, middle: Int): Int = maxOf(top - middle, middle - bottom, 0)
 
+/** The one closest to the [middle] of those that are long enough to judge. */
+private fun List<TextPiece>.longNearest(middle: Int): TextPiece? =
+    filter { it.words >= MIN_WORDS_TO_DETECT }.minByOrNull { gap(it.top, it.bottom, middle) }
+
+private val TextPiece.width: Int get() = place?.text?.width ?: 0
+private val ListRow.width: Int get() = right - left
+
 private val TextPiece.words: Int get() = squashed.split(' ').size
 
 private val TextPiece.isSentence: Boolean get() = words >= SENTENCE_WORDS
@@ -233,6 +278,7 @@ private val TextPiece.isSentence: Boolean get() = words >= SENTENCE_WORDS
 internal const val SENTENCE_WORDS = 5
 private const val PARAGRAPH_WORDS = 12
 private const val CERTAIN_WORDS = 20
+private const val BUTTONS_OF_A_POST = 3
 
 private const val REDDIT = "com.reddit.frontpage"
 private const val LINKEDIN = "com.linkedin.android"

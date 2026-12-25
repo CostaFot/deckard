@@ -190,7 +190,7 @@ class DeckardAccessibilityService : AccessibilityService() {
         val screen = textOf(window)
         if (aim == null) return@withContext screen
         val aimed = scope.async(Dispatchers.Default) {
-            window.middle = aim.await()
+            window.pointedAt = aim.await()
             textOf(window)
         }
         screen.copy(aimed = aimed::await)

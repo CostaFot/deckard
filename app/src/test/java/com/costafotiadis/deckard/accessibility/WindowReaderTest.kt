@@ -68,7 +68,7 @@ class WindowReaderTest {
         val page = node(0, 1000, type = WEB_PAGE, children = arrayOf(first, second))
         val window = WindowReader(node(0, 1000, children = arrayOf(page)), width = 500, height = 1000)
 
-        window.middle = ScreenPoint(250, 100)
+        window.pointedAt = ScreenPoint(250, 100)
         mockkStatic(SystemClock::class) {
             every { SystemClock.elapsedRealtime() } returns 0
             window.readOn { asked.isNotEmpty() }

@@ -186,6 +186,9 @@ finger can go on from the hat in one stroke, or be lifted and then draw a circle
   the text at that point is judged and not just the words inside the line. Finding the text by what lies inside
   the circle, without asking anybody, was tried on the saved screens and was wrong in a quarter of the loose
   or sloppy ones.
+- **Only LinkedIn's rules know it from a double tap** (`ScreenNodes.pointedAt`, COS-645). In the feed a post can have a
+  comment under its buttons, in the same entry of the list. In the middle of the screen a short one must not get in the
+  way of the post, but circled it is what is meant: then he says it is too thin and leaves the post alone.
 - **Reading does not wait for the drawing.** The screen is read and Claude is asked as soon as the hat is held, since
   neither depends on where the text is. `ScreenText.aimed` is what waits. In an app with rules there is nothing
   to ask first, so there it waits before looking for the post. When nobody can find any text, the page goes and he says why.
