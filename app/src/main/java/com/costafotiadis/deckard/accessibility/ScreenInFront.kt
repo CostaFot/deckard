@@ -23,16 +23,24 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * The screen as [window] has read it. The [service] says when an app has scrolled or changed something, and then
- * the text is looked up again to see if it has moved.
+ * The screen as [window] has read it, which is another one once he has changed something there himself ([follow]). The
+ * [service] says when an app has scrolled or changed something, and then the text is looked up again to see if it has moved.
  */
-internal class ScreenInFront(private val service: DeckardAccessibilityService, private val window: WindowReader) : ReadScreen {
+internal class ScreenInFront(private val service: DeckardAccessibilityService, @Volatile private var window: WindowReader) : ReadScreen {
 
     private val windowsAtFirst = service.windows.map { it.id }.toSet()
 
     /** The texts [near] which it is told by whether anything has moved, and where they were when the screen was read. */
     private var known: List<LiveText> = emptyList()
+
+    @Volatile
     private var near: ScreenBox? = null
+
+    /** From here on everything is to stay where it is in this [window]. */
+    fun follow(window: WindowReader) {
+        this.window = window
+        near = null
+    }
 
     override suspend fun linesIn(area: ScreenBox): List<TextLine> = withContext(Dispatchers.Default) {
         service.awaitBack()

@@ -3,6 +3,8 @@ package com.costafotiadis.deckard.accessibility
 import android.graphics.Rect
 import android.os.Bundle
 import android.os.SystemClock
+import android.text.Spanned
+import android.text.style.ClickableSpan
 import android.view.accessibility.AccessibilityNodeInfo
 import io.mockk.every
 import io.mockk.mockk
@@ -27,6 +29,25 @@ class WindowReaderTest {
         assertEquals("paragraph", roleOf(named = "paragraph", readOut = "1 of 6", isHeading = false))
         assertNull(roleOf(named = "", readOut = "navigation", isHeading = false))
         assertNull(roleOf(named = null, readOut = null, isHeading = false))
+    }
+
+    @Test
+    fun `a link to the rest of a text is one at the end of it, with a space in front that no line breaks at`() {
+        assertEquals(13, spanned("Not all of it\u00A0Show more", linkFrom = 13).linkToRest()?.first)
+        assertNull(spanned("Written with @jane", linkFrom = 13).linkToRest())
+        assertNull(spanned("One\u00A0link and on", linkFrom = 3, linkTo = 8).linkToRest())
+        assertNull("Not all of it\u00A0Show more".linkToRest())
+    }
+
+    private fun spanned(text: String, linkFrom: Int, linkTo: Int = text.length): Spanned {
+        val link = mockk<ClickableSpan>()
+        return mockk {
+            every { length } returns text.length
+            every { this@mockk[any()] } answers { text[firstArg()] }
+            every { getSpans(0, text.length, ClickableSpan::class.java) } returns arrayOf(link)
+            every { getSpanStart(link) } returns linkFrom
+            every { getSpanEnd(link) } returns linkTo
+        }
     }
 
     @Test

@@ -16,7 +16,7 @@ Two API keys of your own, pasted into the app. He works on your accounts and the
 - A [Pangram key](https://www.pangram.com/apikey). Pangram judges the text, and he will not start
   without it.
 - A [Claude key](https://platform.claude.com/keys/api-keys). Claude Haiku finds the text among
-  everything else on the screen. Reddit, LinkedIn, Gmail and YouTube videos work without it. It has to be an API key,
+  everything else on the screen. Reddit, LinkedIn, X, Gmail and YouTube videos work without it. It has to be an API key,
   a Claude subscription does not count. If you'd rather not use Claude, see [another AI](#another-ai).
 
 A key is checked before it is saved. They are kept encrypted on the phone and out of its backups, and
@@ -98,11 +98,11 @@ Nothing, until you ask. Then:
 
 What you are typing is never read, and neither are passwords. He talks to nobody else.
 
-He has rules of his own for Reddit, LinkedIn and Gmail. Pick **Rules only** in the settings and nothing
-from those three goes to Claude, and he answers a second sooner. Any other app needs Claude, or the AI in
+He has rules of his own for Reddit, LinkedIn, X and Gmail. Pick **Rules only** in the settings and nothing
+from those four goes to Claude, and he answers a second sooner. Any other app needs Claude, or the AI in
 its place, either way.
 
-**Claude, take the wheel** is the other way round: no rules anywhere, so those three are read like any other
+**Claude, take the wheel** is the other way round: no rules anywhere, so those four are read like any other
 app, and Claude gets the start and end of every text on the screen there too, your inbox if that is what is
 open. On 123 saved screens of Reddit and LinkedIn, asked three times about each, it was right 92% of the time,
 where the rules are right on all of them. Claude gets to think in this mode, which takes two or three seconds and now
@@ -135,6 +135,10 @@ A long post on Reddit he has to scroll through, and he puts it back where it was
 seconds, and before Android 14 you can watch him do it. From Android 14 on he lays a picture of the app
 over it meanwhile, and that never leaves the phone. Somewhere past 5,000 words he may give up and judge
 the part you can see.
+
+X cuts a long post short. He follows its **Show more** link for you and leaves the post open. Once a post is on a page
+of its own X no longer says what is in it, so call him in the feed. The replies under it are fine. Some posts X
+translates by itself, and then the translation is what he judges.
 
 Of anything over 5,000 words he checks only the start, so one text costs $2.50 at most. The limit is
 yours to pick in the settings, up to none at all.

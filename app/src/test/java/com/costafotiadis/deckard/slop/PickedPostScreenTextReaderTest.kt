@@ -292,6 +292,32 @@ class PickedPostScreenTextReaderTest {
     }
 
     @Test
+    fun `says so when the rules found no more than a part of a post`() = runTest {
+        givenScreen(KNOWN_APP.copy(post = KNOWN_APP.post?.copy(isPart = true)))
+
+        assertEquals(ScreenReadResult.Text("The post", partOf = PartOf.Post), reader.read {})
+    }
+
+    @Test
+    fun `says that an app hides the post, whoever would have looked for it`() = runTest {
+        val hidden = KNOWN_APP.copy(post = RulesPost(emptyList(), "", isHidden = true), isHidden = true)
+
+        for (choice in FindMode.entries) {
+            mode.value = choice
+            order.clear()
+            givenScreen(hidden)
+            assertUnavailable(ScreenReadFailure.PostHidden)
+            assertEquals(listOf("captured"), order)
+
+            givenScreen(hidden.copy(aimed = { KNOWN_APP }))
+            assertText(if (choice == FindMode.FinderOnly) "Picked" else "The post")
+
+            givenScreen(KNOWN_APP.copy(aimed = { hidden }))
+            assertUnavailable(ScreenReadFailure.PostHidden)
+        }
+    }
+
+    @Test
     fun `keeps to the screen when some of a long post could be missing, and says so`() = runTest {
         givenScreen(KNOWN_APP.copy(long = PostReader { null }))
 

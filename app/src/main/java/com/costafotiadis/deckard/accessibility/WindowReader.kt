@@ -4,6 +4,7 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.SystemClock
 import android.text.Spanned
+import android.text.style.ClickableSpan
 import android.text.style.LocaleSpan
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
@@ -185,6 +186,7 @@ internal class WindowReader(private val root: AccessibilityNodeInfo, private val
         pageBottom = extras.getInt(PAGE_BOTTOM, bounds.bottom),
         beyond = beyond,
         takesKeys = isFocusable,
+        moreAt = text?.linkToRest()?.first,
     )
 
     /** The part of this text from the first word to the last that the app names the language of ([NodeText.withLanguage]). */
@@ -242,6 +244,17 @@ internal class WindowReader(private val root: AccessibilityNodeInfo, private val
         const val PAGE_RIGHT = "AccessibilityNodeInfo.unclippedRight"
         const val PAGE_BOTTOM = "AccessibilityNodeInfo.unclippedBottom"
     }
+}
+
+/**
+ * The link at the end of this text that opens the rest of it, after the letter it starts at. X puts one on a text that
+ * it has cut short, with a space in front that is part of the link and that no line breaks at. That is what tells it from a
+ * name or an address at the end of a text, in any language.
+ */
+internal fun CharSequence.linkToRest(): Pair<Int, ClickableSpan>? {
+    val text = this as? Spanned ?: return null
+    return text.getSpans(0, text.length, ClickableSpan::class.java).map { text.getSpanStart(it) to it }
+        .firstOrNull { (start, link) -> start > 0 && text.getSpanEnd(link) == text.length && text[start] == '\u00A0' }
 }
 
 /**

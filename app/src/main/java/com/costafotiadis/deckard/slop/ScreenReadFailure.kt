@@ -20,6 +20,9 @@ sealed interface ScreenReadFailure {
     /** There was text, and none of it was a post. */
     data object NoPostFound : ScreenReadFailure
 
+    /** The post that is meant is there to be seen, and the app won't say what is in it. */
+    data object PostHidden : ScreenReadFailure
+
     /** Nothing to judge in an app that is there for videos, with no video in front that could be read. */
     data object NoVideoFound : ScreenReadFailure
 

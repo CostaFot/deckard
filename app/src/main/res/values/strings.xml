@@ -2,7 +2,7 @@
     <!-- Read from the manifest and accessibility_service_config.xml, not from Kotlin. -->
     <string name="share_to_deckard_label">Judge with Deckard</string>
     <string name="accessibility_service_label">Deckard screen context</string>
-    <string name="accessibility_service_description">When you double tap Deckard\'s hat, or hold it to circle a text, he copies the text of the app in front of you, including what is past the edges of the screen, and finds the post in it. He scrolls through a long post on Reddit and puts it back where it was. On YouTube he opens the transcript of the video, reads it and closes it again. The start and end of each piece of text go to Claude, or to the AI you picked instead. The post or the transcript goes to Pangram. He reads nothing until you call him.</string>
+    <string name="accessibility_service_description">When you double tap Deckard\'s hat, or hold it to circle a text, he copies the text of the app in front of you, including what is past the edges of the screen, and finds the post in it. He scrolls through a long post on Reddit and puts it back where it was. On X he opens a post that was cut short. On YouTube he opens the transcript of the video, reads it and closes it again. The start and end of each piece of text go to Claude, or to the AI you picked instead. The post or the transcript goes to Pangram. He reads nothing until you call him.</string>
 
     <!--
       Deckard's voice. Named by DeckardVoice, which is the only file that decides which of these he
@@ -27,6 +27,7 @@
     <string name="voice_no_accessibility_service">I\'m just decoration until you allow screen reading in the app.</string>
     <string name="voice_no_text_found">Not a word on this screen.</string>
     <string name="voice_no_post_found">Lots of words here, but nary a post to be found.</string>
+    <string name="voice_post_hidden">X won\'t tell me what is in a post once it is open. Go back and summon me on it in the feed.</string>
     <string name="voice_no_video_found">On YouTube I judge what is said in a video. Open one and summon me while its title is on the screen.</string>
     <string name="voice_no_transcript">I can\'t find a transcript for this video, and I don\'t read lips.</string>
     <string name="voice_transcript_out_of_reach">The transcript wouldn\'t open for me. Summon me again.</string>
@@ -95,7 +96,7 @@
     <string name="settings_title">Settings</string>
     <string name="settings_back">Back to setup</string>
     <string name="settings_find_title">How I find the text</string>
-    <string name="settings_find_detail">I have rules for finding the post in Reddit, LinkedIn and Gmail. Whatever you pick here, I ask %1$s in other apps, and on YouTube I read the transcript.</string>
+    <string name="settings_find_detail">I have rules for finding the post in Reddit, LinkedIn, X and Gmail. Whatever you pick here, I ask %1$s in other apps, and on YouTube I read the transcript.</string>
     <string name="settings_find_rules">Rules only</string>
     <string name="settings_find_rules_detail">Instant, and nothing from those three goes to %1$s.</string>
     <string name="settings_find_rules_and_finder">Rules, then %1$s</string>
@@ -121,7 +122,7 @@
     <string name="keys_title">Your keys</string>
     <string name="keys_detail">I\'m an old man with no accounts of my own, so I work on yours, and they charge you directly. Your keys are stored encrypted on this phone, and each one goes only to the service it is for.</string>
     <string name="keys_pangram_detail">Judges the text, so I need this one to start. It costs about 5¢ per 100 words.</string>
-    <string name="keys_claude_detail">Finds the post on your screen. Without Claude or another AI I only work in Reddit, LinkedIn and Gmail, and on YouTube videos. One cent covers dozens of screens. You need an API key, because a Claude subscription won\'t work here.</string>
+    <string name="keys_claude_detail">Finds the post on your screen. Without Claude or another AI I only work in Reddit, LinkedIn, X and Gmail, and on YouTube videos. One cent covers dozens of screens. You need an API key, because a Claude subscription won\'t work here.</string>
     <string name="keys_get">Get a key</string>
     <string name="keys_saved">Saved. It ends in %1$s.</string>
     <string name="keys_built_in">Built in, from local.properties.</string>

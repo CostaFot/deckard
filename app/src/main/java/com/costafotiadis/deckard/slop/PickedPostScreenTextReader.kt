@@ -78,7 +78,8 @@ class PickedPostScreenTextReader @Inject constructor(
         post?.place?.takeUnless { screen.isLongInSight && screen.long != null }?.let(onPostFound)
         return when {
             screen == null || screen.items.isEmpty() -> ScreenReadResult.Unavailable(ScreenReadFailure.NoTextFound)
-            post != null -> screen.long?.let { longPost(post, it) }?.let(::found) ?: found(cleanedUp(wholeOf(post, screen)), partOf = PartOf.Post.takeIf { screen.long != null })
+            screen.isHidden && screen.aimed == null -> ScreenReadResult.Unavailable(ScreenReadFailure.PostHidden)
+            post != null -> screen.long?.let { longPost(post, it) }?.let(::found) ?: found(cleanedUp(wholeOf(post, screen)), partOf = PartOf.Post.takeIf { screen.long != null || post.isPart })
             screen.hasRules && isRulesOnly -> ScreenReadResult.Unavailable(ScreenReadFailure.NoPostFound)
             postPicker.isReady -> picked(screen, onPostFound)
             else -> ScreenReadResult.Unavailable(ScreenReadFailure.PickerFailed(postPicker.finder, ServiceFailure.NoKey))
@@ -111,6 +112,10 @@ class PickedPostScreenTextReader @Inject constructor(
                 ScreenReadResult.Unavailable(ScreenReadFailure.PickerFailed(finder, it.toServiceFailure()))
             },
             ifSuccess = { text ->
+                if (screen.pointedAt().isHidden) {
+                    page.cancel()
+                    return@fold ScreenReadResult.Unavailable(ScreenReadFailure.PostHidden)
+                }
                 hasEnough.set(text == null || text.pieces.isNotEmpty() && !text.isAlone)
                 val whole = text?.let { page.await()?.wholeOf(it) }
                 (if (whole == null) text?.place else whole.place)?.let(onPostFound)

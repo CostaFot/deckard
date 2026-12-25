@@ -424,7 +424,7 @@ key does not go through `DeckardVoice`: somebody is there to put something right
        the page right where the text would go on. Only the `top` and `bottom` of a node change and none goes
        missing, since what Claude picked is found again by counting them.
     2. `postByRules()` (`accessibility/AppRules.kt`) looks for the post without asking anybody, in the
-       three apps it knows: **Reddit, LinkedIn and Gmail**. In the first two every post, comment and
+       four apps it knows: **Reddit, LinkedIn, X and Gmail**. In all but the last every post, comment and
        advert is an entry of a scrolling list, so the entry under the middle of the screen is the post.
        Reddit nests its lists: the pager around the page is not one, the post inside an entry that
        scrolls by itself does not split that entry up, and a strip of cards that runs across is no
@@ -432,6 +432,18 @@ key does not go through `DeckardVoice`: somebody is there to put something right
        What says it is a `ScrollView` is a page and never a list: LinkedIn puts one around the feed
        whenever its bars have made way for it, and with that taken for a list the whole feed was one
        entry. An article there is such a page without a list in it.
+       **X** (COS-466) puts what an author wrote in the first of the widest pieces of an entry, and a post that is passed on in
+       a narrower one under it, of which it never has more than the start. It has a pager that only says it scrolls
+       (`arePagesIn`; the same shape on Reddit is a long post) and an advert whose box says it can't be seen while its parts can.
+       It cuts a post off at 280 letters, which is 30 to 58 words, so nearly all that are long enough to judge come cut short.
+       The end of one is a link of its own (`linkToRest`), told from a name or an address by the unbreakable space it starts with
+       and not by its words. `DeckardAccessibilityService.openRest` follows that link through Android's `ClickableSpan`, so no
+       tap is sent and nothing else can be hit, waits for the text to stop growing (0.6 to 0.8 s in all) and reads the
+       window again. It does so before he is seen and only once it is known which post is meant, and the post stays open.
+       **A post on a page of its own is hidden**: X draws it and its node says nothing at all, not to a service that listens
+       to everything either (tried on X 12.55, 2026-12-25). `openPostOnX` finds that empty box, and with it closest to the middle
+       he says so (`ScreenReadFailure.PostHidden`) in every mode. Before that he would have judged a reply. Reading it takes
+       a screenshot (COS-455).
        An email in Gmail is a web page inside the app, and a whole conversation is one such page. Who
        each email is from is drawn over it by the app, and that tells one email from the next. A list of
        emails has nothing to judge.
@@ -443,7 +455,7 @@ key does not go through `DeckardVoice`: somebody is there to put something right
        Claude is asked which pieces are **not** the text (`findExtras`), and never gets to take out one the
        rules are sure of (`RulesPost.certain`), because Haiku drops the end of a long post now and then. On
        Reddit that is everything from the first piece of 20 words to the last, and in a comment every
-       sentence. With no piece in doubt it is not asked at all, which is everything on LinkedIn: a post there
+       sentence. With no piece in doubt it is not asked at all, which is everything on LinkedIn and X: a post there
        is one piece, and how an article is built tells it from the rest. An email does have long pieces that
        are not the text.
        **Claude, take the wheel** (`FinderOnly`, COS-670) leaves the rules out: the reader drops what they found, and
@@ -524,9 +536,9 @@ key does not go through `DeckardVoice`: somebody is there to put something right
   22 seconds. When there is more, he says that it was not all of it. **YouTube's own API gives captions only to whoever owns the
   video**, and fetching them some other way is against its terms and gets blocked. On 2026-12-25 Pangram got 6 of 6 captions right, by AI and
   by people, with and without punctuation, for 60 cents.
-- **`scripts/check-picker` scores all of this** on 280 saved screens, by running the app's own
-  code on them (`SavedScreensTest`) and asking Claude three times about each: 279 came out right
-  every time on 2026-12-24, half of the answers in under 0.7 s, for under ten cents. On the ones
+- **`scripts/check-picker` scores all of this** on 298 saved screens, by running the app's own
+  code on them (`SavedScreensTest`) and asking Claude three times about each: 296 came out right
+  every time on 2026-12-25, half of the answers in under 0.7 s, for under ten cents. On the ones
   that are cut short it checks where the marks go as well (`seen`). **Run it after touching a
   prompt, a rule or `ScreenText.kt`.** A prompt tried through Claude Code instead looks fine when it is
   not. Its answers differ a little from one time to the next, so before blaming a change for a screen that

@@ -4,23 +4,28 @@ import com.costafotiadis.deckard.slop.MIN_WORDS_TO_DETECT
 import com.costafotiadis.deckard.slop.wordCount
 
 /** Whether there are rules for [app] ([postByRules]). */
-internal fun hasRules(app: String): Boolean = app in setOf(REDDIT, LINKEDIN, GMAIL)
+internal fun hasRules(app: String): Boolean = app in setOf(REDDIT, LINKEDIN, GMAIL, X)
 
 /**
- * Finds the post in the [middle] of the screen from what is known about [app], for the few big apps
+ * Finds the post in the middle of this [screen] from what is known about its app, for the few big apps
  * worth knowing it about. Null means there are no rules for this app, or that its screen does not
- * look the way they expect, and either way it is read like the screen of any other app. When the middle
- * [isPointedAt], somebody chose the text there themselves.
+ * look the way they expect, and either way it is read like the screen of any other app. The middle can also be a
+ * place that somebody pointed at, and then they chose the text there themselves.
  *
  * Keep them this small. The first reader was nothing but rules, a set for each app, and was given up
  * because every change to an app broke it. Here a rule that stops matching only leaves the screen to
  * Claude, unless somebody chose to do without ([com.costafotiadis.deckard.slop.FindMode.Rules]).
  */
-internal fun postByRules(app: String, pieces: List<TextPiece>, middle: Int, isPointedAt: Boolean): RulesPost? = when (app) {
-    REDDIT -> redditPost(pieces, middle)
-    LINKEDIN -> linkedInPost(pieces, middle, isPointedAt)
-    GMAIL -> gmailPost(pieces, middle)
-    else -> null
+internal fun postByRules(screen: ScreenNodes, pieces: List<TextPiece>): RulesPost? {
+    val middle = screen.middle.y
+    val isPointedAt = screen.pointedAt != null
+    return when (screen.app) {
+        REDDIT -> redditPost(pieces, middle)
+        LINKEDIN -> linkedInPost(pieces, middle, isPointedAt)
+        GMAIL -> gmailPost(pieces, middle)
+        X -> xPost(pieces, middle, isPointedAt, hidden = screen.openPostOnX())
+        else -> null
+    }
 }
 
 /**
@@ -28,6 +33,16 @@ internal fun postByRules(app: String, pieces: List<TextPiece>, middle: Int, isPo
  * page is, and so is the page LinkedIn shows an article on.
  */
 internal fun NodeText.isPage(app: String): Boolean = type == WEB_PAGE || app == LINKEDIN && type == SCROLL_VIEW
+
+/**
+ * Whether these entries of a [list] in [app] are really the page in front in a pager. X says of its pagers no more than that
+ * they scroll, and all there is in one is a list of the same size. On Reddit that is a long post, in a list with nothing else on
+ * the screen.
+ */
+internal fun List<NodeText>.arePagesIn(list: NodeText, app: String): Boolean {
+    val page = singleOrNull()?.takeIf { app == X && it.scrolls } ?: return false
+    return page.left == list.left && page.top == list.top && page.right == list.right && page.bottom == list.bottom
+}
 
 /** Whether this is all of one email in Gmail, which puts each email of a conversation in a box with an id of its own. */
 internal val NodeText.isEmail: Boolean get() = id != null && id.startsWith("m#msg") && id.endsWith("-content")
@@ -249,6 +264,59 @@ private fun gmailPost(pieces: List<TextPiece>, middle: Int): RulesPost? {
     return email.onPage()
 }
 
+/**
+ * On X every post, reply and advert is an entry of a list, which says who wrote it and when before anything else.
+ * What they wrote is the first of the widest pieces in there. Under it can be a post it passes on, and that
+ * one is meant when it is long enough to judge and the other is not, or when somebody [isPointedAt] it. X never has more
+ * of that one than the start.
+ *
+ * A post of more than 280 letters ends in a link to the rest ([RulesPost.more]), and with so few of them on the screen it
+ * is no use going by how many words there are.
+ *
+ * A post that was opened is [hidden]: X draws it, and says nothing of what is in it. Then there is nothing to find when that
+ * is closer to the middle than any reply.
+ */
+private fun xPost(pieces: List<TextPiece>, middle: Int, isPointedAt: Boolean, hidden: NodeText?): RulesPost? {
+    val entries = pieces.filter { it.row?.isPage == false }.groupBy { it.row }.values
+        .filter { it.size >= PIECES_OF_A_POST || it.any { piece -> piece.words >= MIN_WORDS_TO_DETECT } }
+    val isFeed = hidden != null || entries.any { entry -> entry.any { X_BYLINE.matches(it.text) || it.words >= MIN_WORDS_TO_DETECT } }
+    if (!isFeed) return null
+
+    val row = entries.flatten().rowNearest(middle)
+    if (hidden != null && (row == null || gap(hidden.top, hidden.bottom, middle) <= gap(row.top, row.bottom, middle))) {
+        return RulesPost(emptyList(), "", isHidden = true)
+    }
+    val entry = entries.first { it.first().row === row }
+    val widest = entry.maxOf { it.width }
+    val written = entry.first { it.width == widest }
+    val passedOn = entry.drop(entry.indexOf(written) + 1)
+    val pointedAt = passedOn.firstOrNull { isPointedAt && it.isSentence && middle in it.top..it.bottom }
+    val post = pointedAt ?: written.takeIf { it.goesOn || it.words >= MIN_WORDS_TO_DETECT } ?: passedOn.longNearest(middle) ?: written
+    val text = post.text.trim()
+    return RulesPost(
+        pieces = listOf(text),
+        text = text,
+        certain = listOf(text),
+        place = post.place,
+        more = post.nodes.first().takeIf { post.goesOn },
+        isPart = post.goesOn || post !== written && post.words >= MIN_WORDS_TO_DETECT,
+    )
+}
+
+/**
+ * The box around what a post says that was opened on X. It is an entry of the list with the replies, not quite as wide as
+ * those are, and there is nothing in it.
+ */
+private fun ScreenNodes.openPostOnX(): NodeText? {
+    val list = onScreen.indexOfFirst { it.id == X_OPEN_POST }.takeIf { it >= 0 }
+        ?.let { page -> (page + 1..onScreen.lastIndex).firstOrNull { onScreen[it].scrolls } } ?: return null
+    val box = onScreen[list]
+    return (list + 1..onScreen.lastIndex).asSequence().takeWhile { onScreen[it].depth > box.depth }
+        .filter { onScreen[it].depth == box.depth + 1 && (onScreen.getOrNull(it + 1)?.depth ?: 0) <= onScreen[it].depth }
+        .map(onScreen::get)
+        .firstOrNull { it.readable && it.longerText() == null && it.type == VIEW && it.left > box.left && it.right - it.left > (box.right - box.left) * 9 / 10 }
+}
+
 /** These pieces of a page as a post that can go on out of sight. */
 private fun List<TextPiece>.onPage() = RulesPost(
     pieces = map { it.text.trim() },
@@ -280,12 +348,23 @@ private const val PARAGRAPH_WORDS = 12
 private const val CERTAIN_WORDS = 20
 private const val BUTTONS_OF_A_POST = 3
 
+/** A name, when it was, and a text or how many liked it. */
+private const val PIECES_OF_A_POST = 3
+
 private const val REDDIT = "com.reddit.frontpage"
 private const val LINKEDIN = "com.linkedin.android"
 private const val GMAIL = "com.google.android.gm"
 private const val MAPS = "com.google.android.apps.maps"
+private const val X = "com.twitter.android"
 
 private const val FRAME = "android.widget.FrameLayout"
+private const val VIEW = "android.view.View"
+
+/** What X calls the page of a post that was opened. */
+private const val X_OPEN_POST = "PostDetail"
+
+/** What comes with the name over a post on X: what the author is called there, or how long ago it was. */
+private val X_BYLINE = Regex("""@\w+|· .+""")
 
 private const val COUNT = """-?[\d.,]+[kKmM]?"""
 private val CARD = Regex(

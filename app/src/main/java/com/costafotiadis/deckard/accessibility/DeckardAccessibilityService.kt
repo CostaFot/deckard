@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.os.SystemClock
+import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -186,21 +187,72 @@ class DeckardAccessibilityService : AccessibilityService() {
     /**
      * Copy the text out of the app window in front, or null when there isn't one to read. What was scrolled for
      * the last one has to be back where it was first. With an [aim] that is only taken later, what there is so far is
-     * handed over at once.
+     * handed over at once. A post that was cut short is opened, and never before it is known to be the one that is meant.
      */
     private suspend fun captureScreenText(aim: Deferred<ScreenPoint>?): ScreenText? = withContext(Dispatchers.Default) {
         awaitBack()
         val window = readWindow() ?: return@withContext null
-        val screen = textOf(window)
-        if (aim == null) return@withContext screen
+        val inFront = ScreenInFront(this@DeckardAccessibilityService, window)
+        if (aim == null) return@withContext wholeTextOf(window, inFront)
+        val screen = textOf(window, inFront)
         val aimed = scope.async(Dispatchers.Default) {
             window.pointedAt = aim.await()
-            textOf(window)
+            wholeTextOf(window, inFront)
         }
         screen.copy(aimed = aimed::await)
     }
 
-    private fun textOf(window: WindowReader): ScreenText {
+    /** The text of this [window], with the post that is meant opened if there is a link to the rest of it. */
+    private suspend fun wholeTextOf(window: WindowReader, inFront: ScreenInFront): ScreenText {
+        val screen = textOf(window, inFront)
+        val node = screen.post?.more ?: return screen
+        val opened = openRest(window, node, inFront) ?: return screen
+        return textOf(opened, inFront)
+    }
+
+    /**
+     * Follows the link to the rest that the [node] with this number ends in, touching nothing else on the screen, and reads the
+     * [window] again once all of the text is there. Null when that did not open.
+     */
+    private suspend fun openRest(window: WindowReader, node: Int, inFront: ScreenInFront): WindowReader? {
+        val cutShort = window.nodeAt(node)
+        val link = cutShort.text?.linkToRest()?.second ?: return null
+        val known = window.texts.firstOrNull { it.node == cutShort } ?: return null
+        val start = SystemClock.elapsedRealtime()
+        isScrolling.value = true
+        try {
+            link.onClick(View(this))
+            val opened = withTimeoutOrNull(MAX_OPEN_MILLIS) { awaitOpened(window, known) }
+            logDebug { "the rest of a post ${if (opened == null) "did not open" else "was there"} after ${SystemClock.elapsedRealtime() - start} ms" }
+            return opened?.also {
+                it.pointedAt = window.pointedAt
+                inFront.follow(it)
+            }
+        } finally {
+            backAt = SystemClock.uptimeMillis()
+            isScrolling.value = false
+        }
+    }
+
+    /**
+     * The [window] as it is once the text that was [cutShort] no longer is and has stopped growing, or null when the window is gone.
+     * X puts a new node there for it, so it is known by how it starts and where.
+     */
+    private suspend fun awaitOpened(window: WindowReader, cutShort: LiveText): WindowReader? {
+        val start = cutShort.text.take(LETTERS_TO_KNOW_IT_BY)
+        var last: ScreenBox? = null
+        while (true) {
+            delay(FRAME_MILLIS)
+            val now = readAgain(window) ?: return null
+            val whole = now.texts.firstOrNull {
+                it.box.left == cutShort.box.left && it.box.top == cutShort.box.top && it.text.startsWith(start) && it.node.text?.linkToRest() == null
+            }
+            if (whole != null && whole.box == last) return now
+            last = whole?.box
+        }
+    }
+
+    private fun textOf(window: WindowReader, inFront: ScreenInFront): ScreenText {
         val screen = screenText(window.nodes)
         val rest = PageReader { isEnough -> withContext(Dispatchers.Default) { window.readOnUntil(isEnough) } }
         val long = screen.post?.list?.let { list -> PostReader { withContext(Dispatchers.Default) { readLong(window.nodeAt(list), window.nodes.bottomInSightOf(list), window.middle.y) } } }
@@ -209,7 +261,7 @@ class DeckardAccessibilityService : AccessibilityService() {
             long = long,
             isLongInSight = !Still.isPossible,
             video = videoIn(window),
-            screen = ScreenInFront(this@DeckardAccessibilityService, window),
+            screen = inFront,
         )
     }
 
@@ -356,6 +408,8 @@ class DeckardAccessibilityService : AccessibilityService() {
         const val PAGE_WAIT_MILLIS = 5_000L
         const val MAX_SCROLL_MILLIS = 12_000L
         const val MAX_BACK_MILLIS = 20_000L
+        const val MAX_OPEN_MILLIS = 1_500L
+        const val LETTERS_TO_KNOW_IT_BY = 60
         const val FRAME_MILLIS = 32L
         const val LATE_MILLIS = 250L
         const val CHANGES = AccessibilityEvent.TYPE_VIEW_SCROLLED or AccessibilityEvent.TYPE_WINDOWS_CHANGED or

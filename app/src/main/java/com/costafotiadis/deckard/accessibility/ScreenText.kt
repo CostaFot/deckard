@@ -28,7 +28,8 @@ data class ScreenTextItem(
  * With a page in front that has all of itself to read, [rest] is for what is past the edges of the screen, and
  * with a post that has to be scrolled to be read, [long] is, which can be seen to go on if it [isLongInSight].
  * With a [video] in front there may be no text at all, and what is said in it is what counts. An app that is there
- * [for videos][isForVideos] has little else to judge. Anything else about it is asked of the [screen].
+ * [for videos][isForVideos] has little else to judge. Anything else about it is asked of the [screen]. When the post that is
+ * meant [isHidden] the app draws it and won't say what is in it.
  *
  * The text that is meant is the one [middle] pixels down. That is halfway, unless somebody is still pointing at another one.
  * Then this is [aimed] at what they pointed at once they have, and everything but [items] comes from there.
@@ -46,6 +47,7 @@ data class ScreenText(
     val screen: ReadScreen? = null,
     val middle: Int = height / 2,
     val aimed: AimedReader? = null,
+    val isHidden: Boolean = false,
 )
 
 /**
@@ -87,6 +89,10 @@ fun interface VideoScriptReader {
  * that this was put together from, by number, for finding the rest of it ([WebPage.wholePost]). One that goes
  * on in a [list], which is a number of a node as well, has to be scrolled there ([LongPost]). The [place] is
  * where the [text] was on the screen.
+ *
+ * With only the start of the post there, [more] is the node, by number, that ends in a link to the rest. The text [isPart]
+ * of a post for as long as that is so, and when there is no way to the rest at all. A post that [isHidden] is there to be
+ * seen, but the app won't say what is in it.
  */
 data class RulesPost(
     val pieces: List<String>,
@@ -95,6 +101,9 @@ data class RulesPost(
     val nodes: List<Int> = emptyList(),
     val list: Int? = null,
     val place: TextPlace? = null,
+    val more: Int? = null,
+    val isPart: Boolean = false,
+    val isHidden: Boolean = false,
 )
 
 /**
@@ -107,7 +116,8 @@ data class RulesPost(
  * is on the page: a browser may cut the other two off at the edge of the screen. The ones [beyond] the
  * screen, or hidden by a box they are in, only matter when the rest of a text is wanted ([WebPage]). A list that
  * [scrolls] has more of itself [above] or [below] what is on the screen. What [takesKeys] can be typed or tabbed
- * into, which a page always can.
+ * into, which a page always can. A text that was cut short can end in a link to the rest, which starts at the letter
+ * [moreAt].
  */
 @Serializable
 internal data class NodeText(
@@ -131,6 +141,7 @@ internal data class NodeText(
     val above: Boolean = false,
     val below: Boolean = false,
     val takesKeys: Boolean = false,
+    val moreAt: Int? = null,
 )
 
 /**
@@ -176,7 +187,7 @@ internal data class ScreenNodes(
 /**
  * Text as the [nodes] had it, spaces at its ends included. [inPage] says whether it is part of a web
  * page, [onButton] whether it is on a button, [row] which entry of a list it belongs to, and [isWhole] and
- * [place] are as in [ScreenTextItem].
+ * [place] are as in [ScreenTextItem]. One that [goesOn] was cut short and ends in a link to the rest ([NodeText.moreAt]).
  */
 internal class TextPiece(
     val text: String,
@@ -189,6 +200,7 @@ internal class TextPiece(
     val isPicture: Boolean = false,
     val isWhole: Boolean = false,
     val place: TextPlace? = null,
+    val goesOn: Boolean = false,
 ) {
     val height get() = bottom - top
     val squashed by lazy { text.squash() }
@@ -240,13 +252,15 @@ internal class ListRow(
  */
 internal fun screenText(screen: ScreenNodes): ScreenText {
     val pieces = textPieces(screen)
+    val post = postByRules(screen, pieces)
     return ScreenText(
         items = pieces.map { ScreenTextItem(it.text.trim(), it.top, it.bottom, it.isWhole, it.nodes, it.inPage, it.place, it.isButton) },
         height = screen.height,
         hasRules = hasRules(screen.app),
-        post = postByRules(screen.app, pieces, middle = screen.middle.y, isPointedAt = screen.pointedAt != null),
+        post = post,
         isForVideos = screen.isOnYouTube,
         middle = screen.middle.y,
+        isHidden = post?.isHidden == true,
     )
 }
 
@@ -286,7 +300,7 @@ private class TextReader(private val screen: ScreenNodes) {
      * A list inside an entry of another list does not split that entry up: Reddit scrolls the
      * paragraphs of an open post on their own. It does split up a page, which is what a feed sits in
      * along with bars that make way when it scrolls. One that runs across, a strip of cards, has entries
-     * with no width in common, and what those say is not part of the entry the strip is in.
+     * side by side, and what those say is not part of the entry the strip is in.
      *
      * What the node is [scrolledIn] is the closest thing around it that can cut it off.
      */
@@ -297,7 +311,7 @@ private class TextReader(private val screen: ScreenNodes) {
         val button = onButton || node.type == BUTTON
         val rowHere = row ?: ListRow(node.top, node.bottom, isPage = true).takeIf { node.type == SCROLL_VIEW }
         val entries = if (page) emptyList() else entriesOf(index)
-        val runsAcross = entries.isNotEmpty() && entries.maxOf { it.left } >= entries.minOf { it.right }
+        val runsAcross = entries.isNotEmpty() && entries.maxOf { it.left } >= entries.minOf { it.right } && entries.maxOf { it.top } < entries.minOf { it.bottom }
         val inside = buildList {
             while (next < nodes.size && nodes[next].depth > node.depth) {
                 val child = nodes[next]
@@ -315,13 +329,22 @@ private class TextReader(private val screen: ScreenNodes) {
 
     /**
      * The entries on the screen of the node at [index], if it is a list. A pager is not one, or the
-     * whole page would be a single entry, and neither is what scrolls a page.
+     * whole page would be a single entry, and neither is what scrolls a page. Some pagers don't say
+     * what they are ([arePagesIn]).
      */
     private fun entriesOf(index: Int): List<NodeText> {
         val list = nodes[index]
         if (!list.scrolls || list.type == PAGER || list.type == SCROLL_VIEW) return emptyList()
-        return nodes.subList(index + 1, nodes.size).takeWhile { it.depth > list.depth }
-            .filter { it.depth == list.depth + 1 && it.isOnScreen() }
+        val entries = (index + 1..nodes.lastIndex).asSequence().takeWhile { nodes[it].depth > list.depth }
+            .filter { nodes[it].depth == list.depth + 1 && isEntryOnScreen(it) }.map(nodes::get).toList()
+        return if (entries.arePagesIn(list, screen.app)) emptyList() else entries
+    }
+
+    /** Whether the node at [index] can be seen, or what is in it can: X says only the latter of an advert that is not its own. */
+    private fun isEntryOnScreen(index: Int): Boolean {
+        val node = nodes[index]
+        val first = nodes.getOrNull(index + 1)?.takeIf { it.depth > node.depth }
+        return node.isOnScreen() || node.isInSight() && first?.isOnScreen() == true
     }
 
     /** This child of a [list], the node at [index], as an entry of it. */
@@ -348,10 +371,13 @@ private class TextReader(private val screen: ScreenNodes) {
             isPicture = isPicture,
             isWhole = isReview(screen.app),
             place = place(screen, row, scrolledIn),
+            goesOn = moreAt != null,
         )
     }
 
-    private fun NodeText.isOnScreen(): Boolean = readable && bottom > top && bottom > 0 && top < screen.height &&
+    private fun NodeText.isOnScreen(): Boolean = readable && isInSight()
+
+    private fun NodeText.isInSight(): Boolean = bottom > top && bottom > 0 && top < screen.height &&
         right > left && right > 0 && left < screen.width
 }
 
@@ -390,10 +416,11 @@ internal fun TextPiece?.orWhatIsInside(inside: List<TextPiece>): List<TextPiece>
 
 /**
  * The longer of the two texts a node can carry, or null when it has none. A description that is the
- * drawn text in a few more words is passed over, and so is what a web page says of itself.
+ * drawn text in a few more words is passed over, and so is what a web page says of itself. A link to the
+ * rest of a text is no part of it.
  */
 internal fun NodeText.longerText(): String? {
-    val drawn = text.orEmpty()
+    val drawn = text.orEmpty().let { it.take(moreAt ?: it.length) }
     val described = description.orEmpty()
     val isLabelled = drawn.squash().let { it in described.squash() && it.length * 2 >= described.squash().length }
     val longer = if (isLabelled || drawn.trim().length >= described.trim().length) drawn else described

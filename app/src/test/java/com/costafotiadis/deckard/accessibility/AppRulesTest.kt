@@ -527,14 +527,96 @@ class AppRulesTest {
         assertEquals(false, place?.startsAbove)
     }
 
+    @Test
+    fun `X gives what the author of the post in the middle wrote`() {
+        val feed = feedOnX(postOnX("The one before", 300, 900), postOnX(LONG, 900, 1800), postOnX("The one after", 1800, HEIGHT))
+
+        assertEquals(certain(LONG), find(X, *feed)?.wherever())
+        assertEquals(certain("The one after"), pointedAt(2000, *feed, app = X)?.wherever())
+    }
+
+    @Test
+    fun `X gives the start of a post that was cut short, without the link to the rest and with where that is`() {
+        val short = "Only the start of it\u00A0Show more"
+        val feed = feedOnX(postOnX(short, 900, 1800, moreAt = 20, passesOn = LONG))
+        val post = find(X, *feed)
+
+        assertEquals("Only the start of it", post?.text)
+        assertEquals(short, post?.more?.let { feed[it].text })
+        assertEquals(true, post?.isPart)
+    }
+
+    @Test
+    fun `X gives a post that is passed on when that is the long one, or when it is pointed at`() {
+        val feed = feedOnX(postOnX("Read this", 900, 1800, passesOn = LONG))
+        val passedOn = find(X, *feed)
+
+        assertEquals(LONG, passedOn?.text)
+        assertEquals(true, passedOn?.isPart)
+
+        val both = feedOnX(postOnX("My own words, $LONG", 900, 1800, passesOn = "Five words by somebody else"))
+        assertEquals("My own words, $LONG", find(X, *both)?.text)
+        assertEquals("Five words by somebody else", pointedAt(1550, *both, app = X)?.text)
+    }
+
+    @Test
+    fun `X gives an advert of which only the parts can be seen`() {
+        val advert = postOnX(LONG, 900, 1800).let { arrayOf(it.first().copy(readable = false), *it.drop(1).toTypedArray()) }
+
+        assertEquals(LONG, find(X, *feedOnX(postOnX("The one before", 300, 900), advert))?.text)
+    }
+
+    @Test
+    fun `X says nothing of a post that was opened, and still gives the replies to it`() {
+        fun page(bottomOfPost: Int) = arrayOf(
+            node(null, id = "PostDetail"),
+            node(null, top = 0, bottom = HEIGHT, depth = 1, scrolls = true),
+            node(null, top = 500, bottom = bottomOfPost, left = 24, right = 1044, depth = 2),
+            node("Like", top = bottomOfPost, bottom = bottomOfPost + 100, left = 0, right = 190, depth = 2),
+            node("Share", top = bottomOfPost, bottom = bottomOfPost + 100, left = 930, right = WIDTH, depth = 2),
+            *postOnX(LONG, bottomOfPost + 100, HEIGHT, depth = 2),
+        )
+        fun isHidden(bottomOfPost: Int) = screenText(screen(*page(bottomOfPost), app = X)).isHidden
+
+        assertEquals(true, isHidden(bottomOfPost = 1500))
+        assertEquals("", find(X, *page(1500))?.text)
+        assertEquals(false, isHidden(bottomOfPost = 700))
+        assertEquals(certain(LONG), find(X, *page(700))?.wherever())
+    }
+
+    @Test
+    fun `leaves a screen on X without any posts to Claude`() {
+        val messages = arrayOf(list(), row(300, 1200), words("Ann", 300, 350), words("See you there", 360, 500), words("Yesterday", 510, 560))
+
+        assertNull(find(X, *messages))
+        assertNull(find(X, words("Settings", 300, 400)))
+    }
+
     private fun certain(text: String) = RulesPost(listOf(text), text, certain = listOf(text))
 
     private fun RulesPost.wherever() = copy(place = null)
 
     private fun find(app: String, vararg nodes: NodeText) = screenText(screen(*nodes, app = app)).post
 
-    private fun pointedAt(y: Int, vararg nodes: NodeText) =
-        screenText(screen(*nodes, app = LINKEDIN).copy(pointedAt = ScreenPoint(WIDTH / 2, y))).post
+    private fun pointedAt(y: Int, vararg nodes: NodeText, app: String = LINKEDIN) =
+        screenText(screen(*nodes, app = app).copy(pointedAt = ScreenPoint(WIDTH / 2, y))).post
+
+    /** The feed on X, which is a list in a pager of the same size that does not say it is one. */
+    private fun feedOnX(vararg posts: Array<NodeText>) = arrayOf(
+        node(null, top = 0, bottom = HEIGHT, scrolls = true),
+        node(null, top = 0, bottom = HEIGHT, depth = 1, scrolls = true),
+        *posts.flatMap { it.toList() }.toTypedArray(),
+    )
+
+    private fun postOnX(text: String, top: Int, bottom: Int, depth: Int = 2, moreAt: Int? = null, passesOn: String? = null) = listOfNotNull(
+        node(null, top = top, bottom = bottom, depth = depth),
+        node("Jane Smith", top = top + 30, bottom = top + 80, left = 192, right = 450, depth = depth + 1),
+        node("@jane", top = top + 30, bottom = top + 80, left = 460, right = 600, depth = depth + 1),
+        node("· 2h", top = top + 30, bottom = top + 80, left = 610, right = 690, depth = depth + 1),
+        node(text, top = top + 90, bottom = top + 400, left = 192, right = 1044, depth = depth + 1, moreAt = moreAt),
+        passesOn?.let { node(it, top = top + 500, bottom = bottom - 150, left = 228, right = 1008, depth = depth + 1) },
+        node("291", top = bottom - 90, bottom = bottom - 40, left = 240, right = 300, depth = depth + 1),
+    ).toTypedArray()
 
     /** An entry in the feed on LinkedIn, laid out the way it is there. */
     private fun postWithComment(post: String, comment: String) = arrayOf(
@@ -572,6 +654,7 @@ class AppRulesTest {
         const val LINKEDIN = "com.linkedin.android"
         const val GMAIL = "com.google.android.gm"
         const val MAPS = "com.google.android.apps.maps"
+        const val X = "com.twitter.android"
         val LONG = List(60) { "word$it" }.joinToString(" ")
     }
 }
