@@ -90,6 +90,30 @@ along `AI_DETECTOR_API_KEY`
 pasted in goes before those. A **release build has no keys in it**, whatever is in `local.properties`:
 whoever holds an APK can read what is built into it.
 
+### Checking a change to the looks
+
+**Start with the previews, not with an emulator.** The Android CLI draws them to PNG files with no device and no
+IDE, in about ten seconds after an edit. Do this for every change to something that is drawn, and look at the pictures
+before saying that it is done:
+
+```
+android preview list app
+android preview render app --fqn=com.costafotiadis.deckard.mascot.OldManPreviewsKt.Slop --output=<folder>/slop.png
+android preview render app --output=<folder> $(android preview list app | sed -n 's/^com\./--fqn=com./p')   # all of them
+```
+
+- The name needs the class of the file in it (`OldManPreviewsKt`, `PagePreviewsKt`), as `list` prints it. Put the
+  pictures somewhere outside of the repo.
+- They are in `app/src/debug`: `mascot/OldManPreviews.kt` has him and his pencil over a made-up post, and
+  `ui/PagePreviews.kt` the setup, settings and keys screens. **A new state gets a preview there** along with the code.
+- Look at the others that a change can reach as well: by night, in large type, on a small phone, over a long post.
+- A preview is one moment. For something that moves, draw a few of them with another `at` (milliseconds into the visit).
+- Whatever runs by itself has to hold still in a preview, which is what `LocalInspectionMode` is asked for.
+- **What a preview can't show needs a device or an emulator**: the overlay windows and where Android puts them,
+  touches and gestures, how smooth something is, and anything about reading another app.
+- There are no screenshot tests, on purpose. Roborazzi was tried on 2026-12-25 and works, but keeping its pictures
+  up to date is not worth it for a project this small.
+
 ### On a device
 
 `scripts/deckard install` does this whole step. By hand it is `./gradlew :app:installDebug` plus
@@ -254,9 +278,9 @@ the top edge, and the pencil follows the lines until the verdict is there. Then 
   he leaves. So a window is made invisible or taken down, and never shrunk to nothing. `cmd activity freeze`
   right after *Off you go* makes such a hang on purpose.
 - **Looking at it**: `-PmockVerdict=mixed` judges for free (see *Slop detection*), and
-  `android preview render app --fqn=com.costafotiadis.deckard.mascot.<name>` draws a preview from
-  `app/src/debug` without a device. `uiautomator dump` makes Android switch every accessibility service off
-  while it looks, which ends the visit; `dumpsys window windows` leaves him alone.
+  the previews in `OldManPreviews.kt` show it without a device (see *Checking a change to the looks*).
+  `uiautomator dump` makes Android switch every accessibility service off while it looks, which ends the visit;
+  `dumpsys window windows` leaves him alone.
 
 ### The Activity's three screens — `ui/`
 
