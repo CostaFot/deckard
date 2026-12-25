@@ -104,7 +104,8 @@ android preview render app --output=<folder> $(android preview list app | sed -n
 
 - The name needs the class of the file in it (`OldManPreviewsKt`, `PagePreviewsKt`), as `list` prints it. Put the
   pictures somewhere outside of the repo.
-- They are in `app/src/debug`: `mascot/OldManPreviews.kt` has him and his pencil over a made-up post, and
+- They are in `app/src/debug`: `mascot/OldManPreviews.kt` has him and his pencil over a made-up post,
+  `mascot/GreetingPreviews.kt` his greetings on the setup screen, and
   `ui/PagePreviews.kt` the setup, settings and keys screens. **A new state gets a preview there** along with the code.
 - Look at the others that a change can reach as well: by night, in large type, on a small phone, over a long post.
 - A preview is one moment. For something that moves, draw a few of them with another `at` (milliseconds into the visit).
@@ -308,6 +309,10 @@ meant to grow a section at a time.
 - What the screens are written with is in `ui/component/PageScaffolding.kt`: the page is a sky (`DeckardPage`)
   with cards on it (`PageCard`), and he looks over the top of one of them (`withHimBehind`). His eyes follow
   whatever is touched (`mascot/Onlooker.kt`), and he says what is still missing before he can start.
+- **Once he is on duty he greets you differently each time the setup screen comes into view** (`mascot/Greeting.kt`,
+  COS-672): a line, and an `Act` of a few seconds that ends in a pose he then keeps. They are dealt like cards, so
+  all of them come up before any does again. His hat stays blue in every one. `GreetingPreviews.kt` draws each as a strip of moments, a
+  tenth of a second apart, which is how to look at a change to one. A new one needs an entry there, one in `Greeting` and a line in `DeckardVoice`.
 - **`scripts/deckard` knows about the screens behind the setup screen.** A relaunch resumes the back
   stack where it was left, so `open_setup` goes back up (by the `Back to setup` control that is on both of
   them) before anything taps the setup screen, and `open_settings` taps through before the `mode`

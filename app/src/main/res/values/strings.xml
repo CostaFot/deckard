@@ -69,7 +69,15 @@
     <string name="voice_two_things_missing">Two more things and I\'m at your service.</string>
     <string name="voice_one_thing_missing">One more thing and I\'m at your service.</string>
     <string name="voice_ready">Ready when you are, son.</string>
-    <string name="voice_running">Summon me when something smells off.</string>
+
+    <!-- What he says there once he is on duty. Each goes with something he does (Greeting.kt). -->
+    <string name="voice_greeting_glad">Summon me when something smells off.</string>
+    <string name="voice_greeting_reading">One moment. This one\'s a mess.</string>
+    <string name="voice_greeting_suspicious">Something\'s off. I feel it in my beard.</string>
+    <string name="voice_greeting_weary">Spent all day on LinkedIn. Don\'t ask.</string>
+    <string name="voice_greeting_dozing">I wasn\'t asleep. I was meditating.</string>
+    <string name="voice_greeting_grumpy">Slop, slop, slop, bahhhhhhh</string>
+    <string name="voice_greeting_winking">Back again? Stay a while and listen.</string>
 
     <!--
       The setup screen. setup_wordmark is deliberately not @string/app_name: app_name is a resValue

@@ -107,7 +107,7 @@ private fun searching(t: Float): Offset {
 }
 
 /** Left to right along a line, back, and a little further down each time. */
-private fun reading(t: Float): Offset {
+internal fun reading(t: Float): Offset {
     val line = (t - 300f).coerceAtLeast(0f) / 430f
     val f = line - line.toInt()
     val x = if (f < 0.84f) mix(-0.4f, 0.95f, f / 0.84f) else mix(0.95f, -0.4f, (f - 0.84f) / 0.16f)

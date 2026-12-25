@@ -49,9 +49,11 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.costafotiadis.deckard.R
+import com.costafotiadis.deckard.mascot.Act
 import com.costafotiadis.deckard.mascot.Gaze
 import com.costafotiadis.deckard.mascot.HatColor
 import com.costafotiadis.deckard.mascot.Mood
+import com.costafotiadis.deckard.mascot.Still
 import com.costafotiadis.deckard.mascot.lookedOver
 import com.costafotiadis.deckard.mascot.watchedBy
 import com.costafotiadis.design.theme.sky
@@ -143,10 +145,15 @@ internal fun PageCard(modifier: Modifier = Modifier, content: @Composable Column
     }
 }
 
-/** A card he looks over the top of, near its left end or near its right one. */
+/** A card he looks over the top of in this [mood], near its left end or near its right one. */
 @Composable
-internal fun Modifier.withHimBehind(mood: Mood, gaze: Gaze, isOnTheRight: Boolean): Modifier = lookedOver(
-    mood = mood,
+internal fun Modifier.withHimBehind(mood: Mood, gaze: Gaze, isOnTheRight: Boolean): Modifier =
+    withHimBehind(Still(mood), gaze, isOnTheRight)
+
+/** A card he does his [act] behind, near its left end or near its right one. */
+@Composable
+internal fun Modifier.withHimBehind(act: Act, gaze: Gaze, isOnTheRight: Boolean): Modifier = lookedOver(
+    act = act,
     gaze = gaze,
     across = if (isOnTheRight) 0.78f else 0.235f,
     shown = if (isOnTheRight) 22f else 62f,

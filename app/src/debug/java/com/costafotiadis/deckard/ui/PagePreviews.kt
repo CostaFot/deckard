@@ -3,12 +3,15 @@ package com.costafotiadis.deckard.ui
 import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.tooling.preview.datasource.CollectionPreviewParameterProvider
 import com.costafotiadis.deckard.keys.AiAddress
 import com.costafotiadis.deckard.keys.AiProvider
 import com.costafotiadis.deckard.keys.KeyCheck
 import com.costafotiadis.deckard.keys.KeyState
 import com.costafotiadis.deckard.keys.Manner
 import com.costafotiadis.deckard.keys.SavedAi
+import com.costafotiadis.deckard.mascot.Greeting
 import com.costafotiadis.deckard.slop.CheckLimit
 import com.costafotiadis.deckard.slop.FindMode
 import com.costafotiadis.deckard.slop.Finder
@@ -32,11 +35,17 @@ private const val TALL_PHONE = "spec:width=411dp,height=1300dp,dpi=420"
 private const val NIGHT = Configuration.UI_MODE_NIGHT_YES
 
 @Composable
-private fun Setup(needs: Needs, isRunning: Boolean = false, finder: Finder = Finder.Claude) = AppTheme {
+private fun Setup(
+    needs: Needs,
+    isRunning: Boolean = false,
+    finder: Finder = Finder.Claude,
+    greeting: Greeting = Greeting.Glad,
+) = AppTheme {
     SetupPage(
         needs = needs,
         finder = finder,
         isRunning = isRunning,
+        greeting = greeting,
         onAllowReading = {},
         onAllowDrawing = {},
         onOpenKeys = {},
@@ -60,6 +69,13 @@ private fun SetupReady() = Setup(Needs(canRead = true, canDraw = true, canJudge 
 @Preview(device = PHONE, uiMode = NIGHT)
 @Composable
 private fun SetupRunningAtNight() = Setup(Needs(canRead = true, canDraw = true, canJudge = true), isRunning = true)
+
+@Preview(device = PHONE)
+@Composable
+private fun SetupRunning(@PreviewParameter(Greetings::class) greeting: Greeting) =
+    Setup(Needs(canRead = true, canDraw = true, canJudge = true), isRunning = true, greeting = greeting)
+
+private class Greetings : CollectionPreviewParameterProvider<Greeting>(Greeting.entries)
 
 @Preview(device = SMALL_PHONE)
 @Composable

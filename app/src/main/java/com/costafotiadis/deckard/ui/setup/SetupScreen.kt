@@ -43,9 +43,12 @@ import com.costafotiadis.deckard.R
 import com.costafotiadis.deckard.accessibility.DeckardAccessibilityService
 import com.costafotiadis.deckard.mascot.DeckardOverlayService
 import com.costafotiadis.deckard.mascot.DeckardVoice
+import com.costafotiadis.deckard.mascot.Greeting
 import com.costafotiadis.deckard.mascot.HatColor
 import com.costafotiadis.deckard.mascot.Mood
 import com.costafotiadis.deckard.mascot.SpeechBubble
+import com.costafotiadis.deckard.mascot.Still
+import com.costafotiadis.deckard.mascot.rememberGreeting
 import com.costafotiadis.deckard.slop.Finder
 import com.costafotiadis.deckard.slop.SlopLabel
 import com.costafotiadis.deckard.ui.component.DeckardPage
@@ -91,6 +94,7 @@ internal fun SetupScreen(
         needs = Needs(isAccessibilityEnabled, canDrawOverlays, canJudge),
         finder = finder,
         isRunning = isDeckardRunning,
+        greeting = rememberGreeting(),
         onAllowReading = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
         onAllowDrawing = {
             context.startActivity(
@@ -110,12 +114,13 @@ internal data class Needs(val canRead: Boolean, val canDraw: Boolean, val canJud
     val missing: Int get() = listOf(canRead, canDraw, canJudge).count { !it }
 }
 
-/** The setup screen as it looks with these [needs] met. */
+/** The setup screen as it looks with these [needs] met. The [greeting] is for when he is on duty. */
 @Composable
 internal fun SetupPage(
     needs: Needs,
     finder: Finder,
     isRunning: Boolean,
+    greeting: Greeting,
     onAllowReading: () -> Unit,
     onAllowDrawing: () -> Unit,
     onOpenKeys: () -> Unit,
@@ -138,14 +143,14 @@ internal fun SetupPage(
     Box(Modifier.fillMaxWidth().heightIn(min = 196.dp).padding(start = 142.dp, bottom = 12.dp), Alignment.BottomStart) {
         SpeechBubble {
             Text(
-                text = DeckardVoice.beforeWork(needs.missing, isRunning).asString(),
+                text = (if (isRunning) DeckardVoice.greeting(greeting) else DeckardVoice.beforeWork(needs.missing)).asString(),
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
             )
         }
     }
-    PageCard(Modifier.withHimBehind(moodWith(needs, isRunning), gaze, isOnTheRight = false)) {
+    PageCard(Modifier.withHimBehind(if (isRunning) greeting else Still(moodBeforeWork(needs)), gaze, isOnTheRight = false)) {
         Step(
             title = stringResource(R.string.setup_step_screen_reading_title),
             detail = stringResource(R.string.setup_step_screen_reading_detail, finder.label),
@@ -188,8 +193,8 @@ internal fun SetupPage(
 }
 
 /** Glad when there is nothing left to do, and until then he has an eye on the list. */
-private fun moodWith(needs: Needs, isRunning: Boolean): Mood =
-    if (isRunning || needs.missing == 0) Mood.of(SlopLabel.HUMAN).copy(hat = HatColor.Blue) else Mood.Looking.copy(look = Offset(0.7f, 0.8f))
+private fun moodBeforeWork(needs: Needs): Mood =
+    if (needs.missing == 0) Mood.of(SlopLabel.HUMAN).copy(hat = HatColor.Blue) else Mood.Looking.copy(look = Offset(0.7f, 0.8f))
 
 /** One row of the card: something he needs, or a way through to another screen. */
 @Composable

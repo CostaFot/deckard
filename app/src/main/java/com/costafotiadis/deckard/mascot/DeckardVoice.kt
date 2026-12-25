@@ -90,13 +90,25 @@ object DeckardVoice {
         TextResource.simple(lines.random(Random(visit.startedAt)), *args)
 
     /** What he says over the setup screen, with this many things [missing] that he can't start without. */
-    fun beforeWork(missing: Int, isRunning: Boolean): TextResource = TextResource.simple(
-        when {
-            isRunning -> R.string.voice_running
-            missing == 0 -> R.string.voice_ready
-            missing == 1 -> R.string.voice_one_thing_missing
-            missing == 2 -> R.string.voice_two_things_missing
+    fun beforeWork(missing: Int): TextResource = TextResource.simple(
+        when (missing) {
+            0 -> R.string.voice_ready
+            1 -> R.string.voice_one_thing_missing
+            2 -> R.string.voice_two_things_missing
             else -> R.string.voice_three_things_missing
+        },
+    )
+
+    /** What he says there once he is on duty, which goes with what he is doing. */
+    internal fun greeting(greeting: Greeting): TextResource = TextResource.simple(
+        when (greeting) {
+            Greeting.Glad -> R.string.voice_greeting_glad
+            Greeting.Reading -> R.string.voice_greeting_reading
+            Greeting.Suspicious -> R.string.voice_greeting_suspicious
+            Greeting.Weary -> R.string.voice_greeting_weary
+            Greeting.Dozing -> R.string.voice_greeting_dozing
+            Greeting.Grumpy -> R.string.voice_greeting_grumpy
+            Greeting.Winking -> R.string.voice_greeting_winking
         },
     )
 
