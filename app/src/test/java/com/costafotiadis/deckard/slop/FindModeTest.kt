@@ -28,5 +28,6 @@ class FindModeTest {
         assertEquals(TextResource.simple(R.string.settings_find_rules_and_finder, "OpenAI"), FindMode.RulesAndFinder.label(other))
         assertEquals(TextResource.simple(R.string.settings_find_rules_detail, "OpenAI"), FindMode.Rules.detail(other))
         assertEquals(TextResource.simple(R.string.settings_find_finder, "OpenAI"), FindMode.FinderOnly.label(other))
+        assertEquals(TextResource.simple(R.string.settings_find_finder_detail_other, "OpenAI"), FindMode.FinderOnly.detail(other))
     }
 }

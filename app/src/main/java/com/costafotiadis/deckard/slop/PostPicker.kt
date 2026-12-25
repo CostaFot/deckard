@@ -30,8 +30,11 @@ interface PostPicker {
     /** Whether it can be asked at all, which mostly takes a key. */
     val isReady: Boolean
 
-    /** The text in the middle of [screen], untouched, or null when there is a notice in front of it. */
-    suspend fun pick(screen: ScreenText): Result<Throwable, PickedText?>
+    /**
+     * The text in the middle of [screen], untouched, or null when there is a notice in front of it. On one that
+     * [isHard] to make out it is worth the wait to have whoever is asked think about it first.
+     */
+    suspend fun pick(screen: ScreenText, isHard: Boolean = false): Result<Throwable, PickedText?>
 
     /** Which of the [pieces] of a post are not its text, by index: a name, a button, how to unsubscribe from an email. */
     suspend fun findExtras(pieces: List<String>): Result<Throwable, Set<Int>>

@@ -104,9 +104,9 @@ its place, either way.
 
 **Claude, take the wheel** is the other way round: no rules anywhere, so those three are read like any other
 app, and Claude gets the start and end of every text on the screen there too, your inbox if that is what is
-open. On 123 saved screens of Reddit and LinkedIn, asked three times about each, it was right 85% of the time,
-where the rules are right on all of them. It takes most of a second, and of a long Reddit post he judges only
-the part on the screen.
+open. On 123 saved screens of Reddit and LinkedIn, asked three times about each, it was right 92% of the time,
+where the rules are right on all of them. Claude gets to think in this mode, which takes two or three seconds and now
+and then five. Of a long Reddit post he judges only the part on the screen.
 
 ## YouTube
 

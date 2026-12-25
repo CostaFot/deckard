@@ -70,6 +70,18 @@ class ClaudePostPickerTest {
     }
 
     @Test
+    fun `lets it think about a hard one, with room for that`() = runTest {
+        val request = slot<ApiClaudeRequest>()
+        coEvery { service.createMessage("made-up-key", capture(request)) } returns answer(WHOLE_SCREEN)
+
+        assertEquals("The post", picker.pick(screen, isHard = true).value()?.text)
+
+        assertEquals("adaptive", request.captured.thinking.type)
+        assertEquals("low", request.captured.outputConfig.effort)
+        assertEquals(4_000, request.captured.maxTokens)
+    }
+
+    @Test
     fun `returns the text of the piece it names, whatever else the answer carries`() = runTest {
         coEvery { service.createMessage(any(), any()) } returns
             ApiClaudeMessage(listOf(ApiClaudeBlock("thinking"), ApiClaudeBlock("text", WHOLE_SCREEN)), "end_turn")

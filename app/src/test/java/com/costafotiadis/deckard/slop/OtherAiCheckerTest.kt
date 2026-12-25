@@ -174,6 +174,16 @@ class OtherAiCheckerTest {
     }
 
     @Test
+    fun `one that is told not to think is left alone about that when the question is hard`() = runTest {
+        every { store.load() } returns OtherAi(ADDRESS, "gpt", key = null, Manner(AnswerShape.Schema, "none"))
+
+        picker.pick(SampleScreen.screen)
+        assertEquals("none", asked.last().text("reasoning_effort"))
+        picker.pick(SampleScreen.screen, isHard = true)
+        assertEquals(setOf("model", "messages", "response_format"), asked.last().keys)
+    }
+
+    @Test
     fun `finds the answer among whatever comes with it`() {
         val shape = json.parseToJsonElement("""{"properties":{"screen":{"type":"string"},"pieces":{"type":"array"}}}""").jsonObject
 

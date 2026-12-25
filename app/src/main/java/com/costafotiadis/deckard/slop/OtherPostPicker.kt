@@ -28,7 +28,8 @@ import javax.inject.Singleton
 
 /**
  * [PostPicker] that asks whichever AI somebody set up ([OtherAi]). It is asked the same as Claude is, and told
- * the shape of the answer in words as well, because some take the field for that and do nothing with it.
+ * the shape of the answer in words as well, because some take the field for that and do nothing with it. With a
+ * hard question nothing is said about thinking, since that is always allowed and most models think then.
  */
 @Singleton
 class OtherPostPicker @Inject constructor(
@@ -42,7 +43,8 @@ class OtherPostPicker @Inject constructor(
 
     override val isReady: Boolean get() = otherAiStore.saved.value != null
 
-    override suspend fun pick(screen: ScreenText): Result<Throwable, PickedText?> = questions.pick(screen) { ask(theOneInUse(), it) }
+    override suspend fun pick(screen: ScreenText, isHard: Boolean): Result<Throwable, PickedText?> =
+        questions.pick(screen, isHard) { ask(theOneInUse(), it) }
 
     override suspend fun findExtras(pieces: List<String>): Result<Throwable, Set<Int>> =
         questions.findExtras(pieces) { ask(theOneInUse(), it) }
@@ -64,7 +66,7 @@ class OtherPostPicker @Inject constructor(
                 AnswerShape.Json -> ApiChatFormat("json_object")
                 AnswerShape.Any -> null
             },
-            reasoningEffort = ai.manner.effort,
+            reasoningEffort = ai.manner.effort.takeUnless { question.isHard },
         )
         val answer = attempt { chatService.complete(ai.address.page("chat/completions"), ai.key?.asBearer(), request) }
             .fold(ifError = { throw if (it is SerializationException) NoChatException(it) else it }, ifSuccess = { it })

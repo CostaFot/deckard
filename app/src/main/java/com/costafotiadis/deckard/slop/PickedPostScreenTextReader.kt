@@ -47,16 +47,14 @@ class PickedPostScreenTextReader @Inject constructor(
         if (!screenTextCapturer.isAvailable) {
             return ScreenReadResult.Unavailable(ScreenReadFailure.NoAccessibilityService)
         }
-        val captured = screenTextCapturer.capture(aim)?.let { if (isFinderOnly) it.withoutRules() else it }
+        val captured = screenTextCapturer.capture(aim)?.let { if (isFinderOnly) it.copy(post = null) else it }
         onScreenCaptured(captured?.screen)
-        val screen = if (captured?.hasRules == true || captured?.video != null) captured.aimed?.read() ?: captured else captured
+        val isAimedFirst = captured?.video != null || captured?.hasRules == true && !isFinderOnly
+        val screen = if (isAimedFirst) captured.aimed?.read() ?: captured else captured
         screen?.video?.let { return scriptOf(it, onPostFound) }
         val result = readPost(screen, onPostFound)
         return if (screen?.isForVideos == true && result.isNothing) ScreenReadResult.Unavailable(ScreenReadFailure.NoVideoFound) else result
     }
-
-    /** This screen as one of an app there are no rules for. That a post on it goes on out of sight is still known. */
-    private fun ScreenText.withoutRules(): ScreenText = copy(hasRules = false, post = null)
 
     /** Whether this comes down to there being nothing to judge. The title of another video is as good as nothing. */
     private val ScreenReadResult.isNothing: Boolean
@@ -98,13 +96,14 @@ class PickedPostScreenTextReader @Inject constructor(
      * still pointing at the text the picker is asked all the same, but where to read the page from has to wait for them.
      *
      * Only the rules know how to scroll through a long post ([longPost]), so without them there is no more of it than
-     * the part on the screen.
+     * the part on the screen. The apps they are for are also the hardest to make out, with many short texts and labels in
+     * between, so when the picker is alone with one of those it gets the time to think.
      */
     private suspend fun picked(screen: ScreenText, onPostFound: (TextPlace) -> Unit): ScreenReadResult = coroutineScope {
         val hasEnough = AtomicBoolean()
         val finder = postPicker.finder
         val page = async { screen.pointedAt().rest?.read(isEnough = hasEnough::get) }
-        val (picked, took) = measureTimedValue { postPicker.pick(screen) }
+        val (picked, took) = measureTimedValue { postPicker.pick(screen, isHard = screen.hasRules && isFinderOnly) }
         picked.fold(
             ifError = {
                 page.cancel()

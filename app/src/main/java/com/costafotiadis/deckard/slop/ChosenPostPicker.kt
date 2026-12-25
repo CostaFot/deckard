@@ -23,7 +23,7 @@ class ChosenPostPicker @Inject constructor(
 
     override val isReady: Boolean get() = inForce.isReady
 
-    override suspend fun pick(screen: ScreenText): Result<Throwable, PickedText?> = inForce.pick(screen)
+    override suspend fun pick(screen: ScreenText, isHard: Boolean): Result<Throwable, PickedText?> = inForce.pick(screen, isHard)
 
     override suspend fun findExtras(pieces: List<String>): Result<Throwable, Set<Int>> = inForce.findExtras(pieces)
 }

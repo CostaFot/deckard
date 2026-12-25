@@ -21,7 +21,8 @@ internal const val CLAUDE_MODEL = "claude-haiku-5-5"
  * [PostPicker] that asks Claude Haiku ([PostPickerPrompt]). It needs no knowledge of the app in front.
  * Thinking is off and the answer is a few numbers, because somebody is standing there waiting for it:
  * with thinking on it got a few more screens in a hundred right, and took over three seconds on one in
- * ten.
+ * ten. A hard question is worth that wait. More effort than a low one was not: that took longer still and got
+ * next to nothing more right.
  */
 @Singleton
 class ClaudePostPicker @Inject constructor(
@@ -34,7 +35,7 @@ class ClaudePostPicker @Inject constructor(
 
     override val isReady: Boolean get() = apiKeyStore.has(AiProvider.Claude)
 
-    override suspend fun pick(screen: ScreenText): Result<Throwable, PickedText?> = questions.pick(screen, ::ask)
+    override suspend fun pick(screen: ScreenText, isHard: Boolean): Result<Throwable, PickedText?> = questions.pick(screen, isHard, ::ask)
 
     override suspend fun findExtras(pieces: List<String>): Result<Throwable, Set<Int>> = questions.findExtras(pieces, ::ask)
 
@@ -44,10 +45,10 @@ class ClaudePostPicker @Inject constructor(
             key.value,
             ApiClaudeRequest(
                 model = CLAUDE_MODEL,
-                maxTokens = MAX_TOKENS,
+                maxTokens = if (question.isHard) MAX_TOKENS_WITH_THOUGHTS else MAX_TOKENS,
                 system = question.task,
                 messages = listOf(ApiClaudeTurn(role = "user", content = question.pieces)),
-                thinking = ApiClaudeThinking(type = "disabled"),
+                thinking = ApiClaudeThinking(type = if (question.isHard) "adaptive" else "disabled"),
                 outputConfig = ApiClaudeOutputConfig(
                     effort = "low",
                     format = ApiClaudeOutputFormat(type = "json_schema", schema = question.shape),
@@ -60,6 +61,7 @@ class ClaudePostPicker @Inject constructor(
 
     private companion object {
         const val MAX_TOKENS = 600
+        const val MAX_TOKENS_WITH_THOUGHTS = 4_000
         const val END_TURN = "end_turn"
     }
 }

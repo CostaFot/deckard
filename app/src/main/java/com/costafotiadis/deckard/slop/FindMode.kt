@@ -19,7 +19,7 @@ enum class FindMode(val key: String) {
     /** The [Finder] goes over the post the rules found and takes out what they left in. */
     RulesAndFinder("rules_and_claude"),
 
-    /** The [Finder] gets the whole screen, the way it does in an app without rules. */
+    /** The [Finder] gets the whole screen, the way it does in an app without rules, and the time to think about it. */
     FinderOnly("finder_only"),
     ;
 
@@ -40,7 +40,13 @@ enum class FindMode(val key: String) {
             },
             finder.label,
         )
-        FinderOnly -> TextResource.simple(R.string.settings_find_finder_detail, finder.label)
+        FinderOnly -> TextResource.simple(
+            when (finder) {
+                Finder.Claude -> R.string.settings_find_finder_detail
+                is Finder.Other -> R.string.settings_find_finder_detail_other
+            },
+            finder.label,
+        )
     }
 
     companion object {

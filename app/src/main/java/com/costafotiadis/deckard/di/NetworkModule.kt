@@ -65,10 +65,13 @@ object NetworkModule {
     fun providesPangramService(okHttpClient: OkHttpClient, json: Json): PangramService =
         retrofit("https://text.external-api.pangram.com/", okHttpClient, json).create(PangramService::class.java)
 
+    /** Nothing comes from Claude until it has thought about a question, which can take most of the ten seconds the others get. */
     @Provides
     @Singleton
-    fun providesAnthropicService(okHttpClient: OkHttpClient, json: Json): AnthropicService =
-        retrofit("https://api.anthropic.com/", okHttpClient, json).create(AnthropicService::class.java)
+    fun providesAnthropicService(okHttpClient: OkHttpClient, json: Json): AnthropicService {
+        val client = okHttpClient.newBuilder().readTimeout(CLAUDE_SECONDS, TimeUnit.SECONDS).build()
+        return retrofit("https://api.anthropic.com/", client, json).create(AnthropicService::class.java)
+    }
 
     /**
      * Has no address of its own, as every call brings one. What is sent goes to that address and is not sent on
@@ -94,5 +97,6 @@ object NetworkModule {
         .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
         .build()
 
+    private const val CLAUDE_SECONDS = 20L
     private const val CHAT_SECONDS = 40L
 }

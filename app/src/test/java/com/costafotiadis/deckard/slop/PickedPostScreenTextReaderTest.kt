@@ -138,6 +138,7 @@ class PickedPostScreenTextReaderTest {
 
         mode.value = FindMode.RulesAndFinder
         assertText("Picked")
+        assertEquals("asked about the screen", order.last())
     }
 
     @Test
@@ -146,6 +147,9 @@ class PickedPostScreenTextReaderTest {
         givenScreen(KNOWN_APP.copy(post = KNOWN_APP.post?.copy(place = PLACE)))
 
         assertText("Picked")
+        assertEquals(listOf("captured", "released", "asked to think about the screen"), orderOfReading())
+
+        givenScreen(ANY_APP)
         assertEquals(listOf("captured", "released", "asked about the screen"), orderOfReading())
 
         picker.isReady = false
@@ -440,8 +444,8 @@ class PickedPostScreenTextReaderTest {
         var extras: Result<Throwable, Set<Int>> = Result.Success(setOf(0))
         var picked: Result<Throwable, PickedText?> = Result.Success(PickedText(listOf(ScreenTextItem("Picked", 10, 90)), isAlone = false))
 
-        override suspend fun pick(screen: ScreenText): Result<Throwable, PickedText?> {
-            order += "asked about the screen"
+        override suspend fun pick(screen: ScreenText, isHard: Boolean): Result<Throwable, PickedText?> {
+            order += if (isHard) "asked to think about the screen" else "asked about the screen"
             return picked
         }
 
