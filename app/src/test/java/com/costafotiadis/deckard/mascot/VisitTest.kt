@@ -46,6 +46,15 @@ class VisitTest {
     }
 
     @Test
+    fun `says it without being asked when he judged only part of the post`() {
+        val said = atPost.answered(JUDGED.copy(verdict = JUDGED.verdict.copy(isPart = true)), at = 3_000f)
+
+        assertEquals(3_000f, said.openedAt)
+        assertEquals(NEVER, said.touchedElsewhere(at = 4_000f).openedAt)
+        assertEquals(NEVER, said.touchedElsewhere(at = 4_000f).leftAt)
+    }
+
+    @Test
     fun `can be asked before there is a verdict`() {
         assertEquals(2_000f, atPost.tapped(at = 2_000f).answered(JUDGED, at = 3_000f).openedAt)
     }

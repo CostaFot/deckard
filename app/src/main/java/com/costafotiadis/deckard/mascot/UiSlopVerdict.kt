@@ -6,7 +6,8 @@ import com.costafotiadis.deckard.slop.SlopLabel
  * UI-layer representation of a slop verdict, which Deckard marks up a post with and talks about.
  *
  * [cutFrom] is how many words the whole text had, when it was over the limit and only its start was
- * judged ([com.costafotiadis.deckard.slop.CheckLimit]). The [parts] make up all of what was judged.
+ * judged ([com.costafotiadis.deckard.slop.CheckLimit]). [isPart] when the post went on past the screen and
+ * only what was on that was judged. The [parts] make up all of what was judged.
  */
 data class UiSlopVerdict(
     val label: SlopLabel,
@@ -27,6 +28,7 @@ data class UiSlopVerdict(
     val analyzedText: String,
     val confidence: String,
     val parts: List<TextPart> = emptyList(),
+    val isPart: Boolean = false,
 )
 
 /** A stretch of a judged text that was written one way. */

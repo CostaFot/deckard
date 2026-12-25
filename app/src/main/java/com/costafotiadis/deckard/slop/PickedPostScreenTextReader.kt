@@ -48,7 +48,7 @@ class PickedPostScreenTextReader @Inject constructor(
         post?.place?.takeUnless { screen.isLongInSight && screen.long != null }?.let(onPostFound)
         return when {
             screen == null || screen.items.isEmpty() -> ScreenReadResult.Unavailable(ScreenReadFailure.NoTextFound)
-            post != null -> found(screen.long?.let { longPost(post, it) } ?: cleanedUp(wholeOf(post, screen)))
+            post != null -> screen.long?.let { longPost(post, it) }?.let(::found) ?: found(cleanedUp(wholeOf(post, screen)), isPart = screen.long != null)
             screen.hasRules && isRulesOnly -> ScreenReadResult.Unavailable(ScreenReadFailure.NoPostFound)
             postPicker.isReady -> picked(screen, onPostFound)
             else -> ScreenReadResult.Unavailable(ScreenReadFailure.PickerFailed(postPicker.finder, ServiceFailure.NoKey))
@@ -92,7 +92,8 @@ class PickedPostScreenTextReader @Inject constructor(
     /**
      * The text of a post that has to be scrolled to be read. The picker goes over the part on the screen in the
      * meantime, and only gets a say in what comes before the first paragraph: the title and what goes with that.
-     * From there on it is the rules that know, wherever in the post the screen was.
+     * From there on it is the rules that know, wherever in the post the screen was. Null when it could not be read
+     * to both its ends, as with one that is too long, and then the part on the screen is all there is.
      */
     private suspend fun longPost(post: RulesPost, reader: PostReader): String? = coroutineScope {
         val whole = async { reader.read() }
@@ -147,8 +148,8 @@ class PickedPostScreenTextReader @Inject constructor(
         return if (isAskedAbout(post)) postPicker.findExtras(post.pieces).fold(ifError = { byRules }, ifSuccess = { it.toSet() }) else byRules
     }
 
-    private fun found(text: String): ScreenReadResult =
-        if (text.isBlank()) ScreenReadResult.Unavailable(ScreenReadFailure.NoPostFound) else ScreenReadResult.Text(text)
+    private fun found(text: String, isPart: Boolean = false): ScreenReadResult =
+        if (text.isBlank()) ScreenReadResult.Unavailable(ScreenReadFailure.NoPostFound) else ScreenReadResult.Text(text, isPart)
 
     private companion object {
         const val LONG_PIECE_WORDS = 20

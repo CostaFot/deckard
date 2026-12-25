@@ -247,10 +247,10 @@ class PickedPostScreenTextReaderTest {
     }
 
     @Test
-    fun `keeps to the screen when some of a long post could be missing`() = runTest {
+    fun `keeps to the screen when some of a long post could be missing, and says so`() = runTest {
         givenScreen(KNOWN_APP.copy(long = PostReader { null }))
 
-        assertText("The post")
+        assertEquals(ScreenReadResult.Text("The post", isPart = true), reader.read {})
     }
 
     @Test

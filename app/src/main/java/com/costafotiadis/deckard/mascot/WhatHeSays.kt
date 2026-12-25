@@ -168,9 +168,10 @@ private fun Shares(verdict: UiSlopVerdict, modifier: Modifier = Modifier) {
 /** Who read how much of it, and how sure they are. The version and the confidence are the detector's words. */
 @Composable
 private fun reading(verdict: UiSlopVerdict): String {
-    val read = when (verdict.cutFrom) {
-        null -> stringResource(R.string.said_read, verdict.version, verdict.wordCount)
-        else -> stringResource(R.string.said_read_start, verdict.version, verdict.wordCount, verdict.cutFrom)
+    val read = when {
+        verdict.isPart -> stringResource(R.string.said_read_part, verdict.version, verdict.wordCount)
+        verdict.cutFrom != null -> stringResource(R.string.said_read_start, verdict.version, verdict.wordCount, verdict.cutFrom)
+        else -> stringResource(R.string.said_read, verdict.version, verdict.wordCount)
     }
     return if (verdict.confidence.isBlank()) read else read + " " + stringResource(R.string.said_confidence, verdict.confidence)
 }

@@ -452,7 +452,8 @@ key does not go through `DeckardVoice`: somebody is there to put something right
           events say. Never send it back past the top, which is how Reddit is asked to refresh. Claude only
           has a say in what comes before the first paragraph, since it took the last line of a story for a
           link now and then. About 800 words a second from the top of a post and half that from further
-          down, and after 12 seconds it gives up (COS-506).
+          down, and after 12 seconds it gives up (COS-506). What is on the screen is judged then
+          (`ScreenReadResult.Text.isPart`), and he says without being asked that it was not the whole post.
 - **Whoever is asked is called the finder** (`slop/Finder`), and everything here that says Claude goes for
   another AI as well (see *Another AI* below). `ChosenPostPicker` passes a question on to whichever is in force.
 - **`scripts/check-picker` scores all of this** on 280 saved screens, by running the app's own

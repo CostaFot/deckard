@@ -45,6 +45,7 @@
     <string name="said_human_share">%1$d%% human</string>
     <string name="said_read">Pangram %1$s read %2$,d words.</string>
     <string name="said_read_start">Pangram %1$s read only the first %2$,d of %3$,d words.</string>
+    <string name="said_read_part">Pangram %1$s read only the %2$,d words on the screen, not the whole post.</string>
     <string name="said_confidence">%1$s confidence.</string>
     <string name="said_full_analysis">Full analysis</string>
     <string name="said_copy_link">Copy link</string>

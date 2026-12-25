@@ -16,7 +16,8 @@ import javax.inject.Inject
  *
  * Gates on [MIN_WORDS_TO_DETECT]: text below the threshold returns [SlopCheck.NotEnoughText] without
  * hitting the detector (short snippets can't be judged reliably and waste the call). Of a text over
- * the [CheckLimit] in force only the start is sent, and the verdict says how long the whole of it was.
+ * the [CheckLimit] in force only the start is sent, and the verdict says how long the whole of it was. It also
+ * says so when the text was only part of a post to begin with, which is for the caller to know.
  *
  * Main-safe: all work runs on `dispatcherProvider.io`, so callers may invoke it from any thread.
  */
@@ -31,7 +32,7 @@ class DetectSlopUseCase @Inject constructor(
     /** Call it while the text is still being read, so [invoke] has less left to wait for. */
     suspend fun prepare() = aiDetectorRepository.prepare()
 
-    suspend operator fun invoke(text: String): SlopCheck =
+    suspend operator fun invoke(text: String, isPart: Boolean = false): SlopCheck =
         withContext(dispatcherProvider.io) {
             logDebug { text }
             val words = wordCount(text)
@@ -44,12 +45,12 @@ class DetectSlopUseCase @Inject constructor(
                     logDebug { "no verdict: $it" }
                     SlopCheck.Failed(it.toServiceFailure())
                 },
-                ifSuccess = { SlopCheck.Judged(it.toUi(cutFrom = words.takeIf { words > limit })) },
+                ifSuccess = { SlopCheck.Judged(it.toUi(cutFrom = words.takeIf { words > limit }, isPart = isPart)) },
             )
         }
 }
 
-private fun DomainSlopVerdict.toUi(cutFrom: Int?): UiSlopVerdict = UiSlopVerdict(
+private fun DomainSlopVerdict.toUi(cutFrom: Int?, isPart: Boolean): UiSlopVerdict = UiSlopVerdict(
     label = label,
     summary = summary,
     predictionShort = predictionShort,
@@ -65,6 +66,7 @@ private fun DomainSlopVerdict.toUi(cutFrom: Int?): UiSlopVerdict = UiSlopVerdict
     version = version,
     wordCount = wordCount,
     cutFrom = cutFrom,
+    isPart = isPart,
     analyzedText = analyzedText,
     confidence = confidence,
     parts = windows.map { TextPart(it.label, it.text) },
