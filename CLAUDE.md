@@ -166,7 +166,8 @@ apksigner sign --alignment-preserved true --v1-signing-enabled false --ks <keyst
   notice a tap in the app beneath without taking it away from that app. It declares no
   `setSystemGestureExclusionRects`: a tap never moves, what moves after a long press is no longer the back
   gesture, and a swipe on the hat is the app's back gesture like anywhere else on the edge. While he wears it,
-  the window is invisible and takes no touches.
+  the window is invisible and takes no touches. An OPPO holds every touch at the edge back for 0.2 s until it knows
+  that it is not going back, so `HatView` counts a hold from when the finger came down and not from when it heard of it.
 - Requires the draw-over-apps permission (checked in `onCreate`) and the accessibility service (for the
   text, and for the windows of a visit). Started/stopped from `MainActivity`'s setup screen.
 - **He comes back by himself.** Android starts the accessibility service again after a restart of the phone or an
@@ -195,9 +196,9 @@ finger can go on from the hat in one stroke, or be lifted and then draw a circle
   exclusion rects only help on 200 dp of each edge. So once the finger is up the window takes the focus: then
   going back closes the page, where before it left the app with the text in it. It must not take it any
   sooner, because the app to read is the one that has the focus.
-- **Trying it**: `scripts/deckard circle <x> <y>` holds his hat and taps there. To draw, send touches through the
-  emulator's console (`event mouse x y 0 1`): `adb shell input motionevent` gives every move a new start time, and
-  Android takes a drag after a hold for the back gesture. The saved screens are scored by
+- **Trying it**: `scripts/deckard circle <x> <y>` holds his hat and taps there. To draw, use `scripts/finger`, tried on
+  Costa's phone, or on an emulator its console (`event mouse x y 0 1`): `adb shell input motionevent` gives every move
+  a new start time, and Android takes a drag after a hold for the back gesture. The saved screens are scored by
   `scripts/check-picker 0 --pointing`: on 2026-12-24 pointing at the top, the middle and the end of 103
   texts found the right one all but 4 times out of 309, and nothing at all those 4 times.
 

@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""
+Moves one finger over a connected device, for the gestures `adb shell input` cannot do: holding his hat
+and going on from there in one stroke, and circles.
+
+It is a touchscreen of its own, made with Android's test tool for that (`uinput`, tried on Android 15), and gone
+again afterwards. Touches injected any other way share one made-up device, and an OPPO, which holds back what
+starts at the edge of the screen, then loses them.
+
+  scripts/finger down 54 1200 wait 500 move 200 1650 300 circle 540 1780 380 170 900 up
+
+  down <x> <y>                          put it on the screen, in pixels
+  wait <ms>                             keep it there, or leave it off
+  move <x> <y> <ms>                     go there in a straight line
+  circle <x> <y> <across> <down> <ms>   go round this middle once, that far away from it
+  up
+"""
+import json
+import math
+import re
+import subprocess
+import sys
+
+EV_SYN, EV_KEY, EV_ABS = 0, 1, 3
+BTN_TOUCH, SLOT, SIZE, X, Y, FINGER = 0x14A, 0x2F, 0x30, 0x35, 0x36, 0x39
+STEP = 8
+
+commands = []
+x = y = 0.0
+is_down = False
+moves = 0
+
+
+def command(**what):
+    commands.append(json.dumps({"id": 1, **what}))
+
+
+def send(*events):
+    command(command="inject", events=[number for event in events for number in event] + [EV_SYN, 0, 0])
+
+
+def wait(ms):
+    command(command="delay", duration=int(ms))
+
+
+def here():
+    """Where it is. No finger is ever quite still, and Android drops a touch that says nothing new."""
+    global moves
+    moves += 1
+    return (EV_ABS, X, round(x)), (EV_ABS, Y, round(y)), (EV_ABS, SIZE, 30 + moves % 2)
+
+
+def go(ms, at):
+    global x, y
+    steps = max(1, int(ms // STEP))
+    for step in range(1, steps + 1):
+        x, y = at(step / steps)
+        send(*here())
+        wait(STEP)
+
+
+def main(words):
+    global x, y, is_down
+    size = subprocess.run(["adb", "shell", "wm", "size"], text=True, capture_output=True, check=True).stdout
+    width, height = map(int, re.findall(r"(\d+)x(\d+)", size)[-1])
+    axes = {"ABS_MT_SLOT": 9, "ABS_MT_TOUCH_MAJOR": 255, "ABS_MT_POSITION_X": width - 1, "ABS_MT_POSITION_Y": height - 1, "ABS_MT_TRACKING_ID": 65535}
+    command(
+        command="register", name="Test finger", vid=0x18D1, pid=0x4E01, bus="usb",
+        configuration=[
+            {"type": "UI_SET_EVBIT", "data": ["EV_KEY", "EV_ABS"]},
+            {"type": "UI_SET_KEYBIT", "data": ["BTN_TOUCH"]},
+            {"type": "UI_SET_ABSBIT", "data": list(axes)},
+            {"type": "UI_SET_PROPBIT", "data": ["INPUT_PROP_DIRECT"]},
+        ],
+        abs_info=[{"code": code, "info": {"value": 0, "minimum": 0, "maximum": most, "fuzz": 0, "flat": 0, "resolution": 0}} for code, most in axes.items()],
+    )
+    wait(1200)  # until Android has taken it in
+    words = iter(words)
+    for word in words:
+        if word == "down":
+            x, y, is_down = float(next(words)), float(next(words)), True
+            send((EV_ABS, SLOT, 0), (EV_ABS, FINGER, 1), (EV_KEY, BTN_TOUCH, 1), *here())
+        elif word == "up":
+            is_down = False
+            send((EV_ABS, FINGER, -1), (EV_KEY, BTN_TOUCH, 0))
+        elif word == "wait":
+            ms = float(next(words))
+            go(ms, lambda _: (x, y)) if is_down else wait(ms)
+        elif word == "move":
+            start, end = (x, y), (float(next(words)), float(next(words)))
+            go(float(next(words)), lambda part: tuple(a + (b - a) * part for a, b in zip(start, end)))
+        elif word == "circle":
+            middle, reach = (float(next(words)), float(next(words))), (float(next(words)), float(next(words)))
+            turn = math.atan2((y - middle[1]) / reach[1], (x - middle[0]) / reach[0])
+            go(float(next(words)), lambda part: (middle[0] + reach[0] * math.cos(turn + 2 * math.pi * part), middle[1] + reach[1] * math.sin(turn + 2 * math.pi * part)))
+        else:
+            sys.exit(f"finger: what is '{word}'?\n{__doc__}")
+    if is_down:
+        send((EV_ABS, FINGER, -1), (EV_KEY, BTN_TOUCH, 0))
+    wait(300)
+    run = subprocess.run(["adb", "shell", "uinput", "-"], input="\n".join(commands) + "\n", text=True, capture_output=True)
+    if run.returncode or run.stderr.strip():
+        sys.exit(f"finger: {run.stderr.strip() or run.stdout.strip()}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:]) if len(sys.argv) > 1 else sys.exit(__doc__)

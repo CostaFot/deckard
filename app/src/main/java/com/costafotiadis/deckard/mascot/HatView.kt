@@ -2,18 +2,24 @@ package com.costafotiadis.deckard.mascot
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.os.SystemClock
 import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.AbstractComposeView
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -31,6 +37,9 @@ import kotlinx.coroutines.delay
  * tap in the app beneath without also taking it away from that app. The hat does not claim its patch
  * of the edge from the system back gesture: a tap never moves, and what moves after it was held for as long as
  * a long press takes is no longer that gesture. A swipe across the hat is, like anywhere else on the edge.
+ *
+ * Some phones keep a touch at the edge to themselves until they know that it is not that gesture, 0.2 seconds on an
+ * OPPO. Those count as part of the hold ([SoonerHeld]), or a finger that goes on as soon as it may would find the hat not held yet.
  */
 @SuppressLint("ViewConstructor")
 internal class HatView(
@@ -42,8 +51,23 @@ internal class HatView(
     /** Whether he has it on. Then there is nothing here to see, and nothing that takes a touch from an app. */
     var isWorn by mutableStateOf(false)
 
+    /** For how many milliseconds the finger was already down when the hat got to know of it. */
+    private var lateBy = 0L
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) lateBy = SystemClock.uptimeMillis() - event.eventTime
+        return super.dispatchTouchEvent(event)
+    }
+
     @Composable
-    override fun Content() = AppTheme {
+    override fun Content() {
+        val usual = LocalViewConfiguration.current
+        val sooner = remember(usual) { SoonerHeld(usual, lateBy = { lateBy }) }
+        CompositionLocalProvider(LocalViewConfiguration provides sooner) { Hat() }
+    }
+
+    @Composable
+    private fun Hat() = AppTheme {
         val name = stringResource(R.string.tap_hat)
         val action = stringResource(R.string.tap_hat_action)
         LaunchedEffect(isWorn) {
@@ -93,4 +117,9 @@ internal class HatView(
     private companion object {
         const val TUCKED_IN_MILLIS = 200L
     }
+}
+
+/** The [usual] way to tell gestures apart, but a finger that was noticed late does not have to be held any longer for it. */
+internal class SoonerHeld(private val usual: ViewConfiguration, private val lateBy: () -> Long) : ViewConfiguration by usual {
+    override val longPressTimeoutMillis: Long get() = (usual.longPressTimeoutMillis - lateBy()).coerceAtLeast(1)
 }

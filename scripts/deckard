@@ -235,7 +235,7 @@ cmd_summon() {
     await_verdict
 }
 
-# Only the tap can be done from here: a drag sent like this counts as the back gesture.
+# Only the tap can be done from here: a drag sent like this counts as the back gesture. scripts/finger can draw.
 cmd_circle() {
     require_device
     [[ ${1:-} =~ ^[0-9]+$ && ${2:-} =~ ^[0-9]+$ ]] || die "circle takes two numbers: where the text is, in pixels"
