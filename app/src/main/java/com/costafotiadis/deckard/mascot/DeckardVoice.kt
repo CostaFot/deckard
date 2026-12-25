@@ -13,8 +13,8 @@ import kotlin.random.Random
 /**
  * Every word Deckard says, in one place.
  *
- * He is a weary scholar and he is tired of reading machine-written prose. Deadpan, short, never
- * pleased with itself; he reports what he found and leaves you to feel about it. The states he can
+ * He is an old wizard and a bit of a fool, and he is tired of reading machine-written prose. He says
+ * plainly what happened and what to do about it, with a word or two in it that only he would use. The states he can
  * be in carry facts ([Visit], [NoVerdict], [ReadMethod]) and this is the only file that
  * decides which English any of them gets — the register is one thing you can read top to bottom, so
  * it can't drift a line at a time inside a data class.
