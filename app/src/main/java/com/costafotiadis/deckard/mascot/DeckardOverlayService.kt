@@ -51,6 +51,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -73,6 +76,8 @@ import javax.inject.Inject
  * Requires the draw-over-apps permission (checked here), which is what the hat is shown with. What lies over the
  * whole screen during a visit is a window of the accessibility service instead ([TrustedWindows]), which has
  * to be on for reading the screen anyway. Started/stopped from the setup screen; runs as a plain started service.
+ * Until he is stopped there he is on duty ([DutyStore]), and the accessibility service has him back after what
+ * ends this one for good, such as a restart of the phone.
  */
 @AndroidEntryPoint
 class DeckardOverlayService :
@@ -94,6 +99,9 @@ class DeckardOverlayService :
 
     @Inject
     lateinit var trustedWindows: TrustedWindows
+
+    @Inject
+    lateinit var dutyStore: DutyStore
 
     private val lifecycleRegistry = LifecycleRegistry(this)
     override val lifecycle: Lifecycle get() = lifecycleRegistry
@@ -141,7 +149,8 @@ class DeckardOverlayService :
         windowManager.addView(hat, hatParams())
         ContextCompat.registerReceiver(this, screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
 
-        isRunning = true
+        dutyStore.isOnDuty = true
+        running.value = true
         logDebug { "his hat is at the edge" }
     }
 
@@ -164,8 +173,12 @@ class DeckardOverlayService :
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_DETECT_TEXT) {
-            intent.getStringExtra(EXTRA_TEXT)?.takeIf { it.isNotBlank() }?.let(::judgeShared)
+        when (intent?.action) {
+            ACTION_DETECT_TEXT -> intent.getStringExtra(EXTRA_TEXT)?.takeIf { it.isNotBlank() }?.let(::judgeShared)
+            ACTION_STOP -> {
+                dutyStore.isOnDuty = false
+                stopSelf()
+            }
         }
         return START_STICKY
     }
@@ -310,8 +323,8 @@ class DeckardOverlayService :
     }
 
     override fun onDestroy() {
-        if (isRunning) unregisterReceiver(screenOffReceiver)
-        isRunning = false
+        if (running.value) unregisterReceiver(screenOffReceiver)
+        running.value = false
         scope.cancel()
         visit?.clear()
         hat?.let { runCatching { windowManager.removeView(it) } }
@@ -323,22 +336,24 @@ class DeckardOverlayService :
 
     companion object {
         private const val ACTION_DETECT_TEXT = "com.costafotiadis.deckard.action.DETECT_TEXT"
+        private const val ACTION_STOP = "com.costafotiadis.deckard.action.STOP"
         private const val EXTRA_TEXT = "com.costafotiadis.deckard.extra.TEXT"
 
         /** A place with nothing in it, for when it does not matter yet whether any text has moved. */
         private val NOWHERE = ScreenBox(-1_000_000, -1_000_000, -1_000_000, -1_000_000)
 
-        /** True while the overlay is up; read by the setup screen to drive the start/stop toggle. */
-        @Volatile
-        var isRunning: Boolean = false
-            private set
+        private val running = MutableStateFlow(false)
+
+        /** True while the overlay is up, whoever started it. The setup screen goes by it to offer the other thing. */
+        val isRunning: StateFlow<Boolean> = running.asStateFlow()
 
         fun start(context: Context) {
             context.startService(Intent(context, DeckardOverlayService::class.java))
         }
 
+        /** Sends him home until somebody starts him again. Stopping the service from outside would not tell him that. */
         fun stop(context: Context) {
-            context.stopService(Intent(context, DeckardOverlayService::class.java))
+            context.startService(Intent(context, DeckardOverlayService::class.java).setAction(ACTION_STOP))
         }
 
         /**

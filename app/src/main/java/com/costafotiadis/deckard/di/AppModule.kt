@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.Resources
 import com.costafotiadis.common.di.DebugFlag
 import com.costafotiadis.deckard.BuildConfig
+import com.costafotiadis.deckard.mascot.DutyStore
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -25,4 +26,9 @@ object AppModule {
     @Provides
     @DebugFlag
     fun providesDebugFlag(): Boolean = BuildConfig.DEBUG
+
+    /** In `noBackupFilesDir`, which Android never backs up and never copies to a new phone. */
+    @Singleton
+    @Provides
+    fun providesDutyStore(@ApplicationContext context: Context): DutyStore = DutyStore(context.noBackupFilesDir)
 }

@@ -35,7 +35,7 @@ service that does the reading. He will not start without those either.
 ```
 
 Open the app, work through the setup screen, then hit Start Deckard. His hat appears on the left
-edge and stays there.
+edge and stays there, also after a restart, until you hit Stop Deckard.
 
 Pangram bills about 5¢ per 100 words, so for poking around there is a flag that gives a canned
 verdict instead of calling out. It needs no Pangram key either:

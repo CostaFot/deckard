@@ -169,6 +169,11 @@ apksigner sign --alignment-preserved true --v1-signing-enabled false --ks <keyst
   the window is invisible and takes no touches.
 - Requires the draw-over-apps permission (checked in `onCreate`) and the accessibility service (for the
   text, and for the windows of a visit). Started/stopped from `MainActivity`'s setup screen.
+- **He comes back by himself.** Android starts the accessibility service again after a restart of the phone or an
+  update of the app, and this one never. So being started leaves a mark on disk (`mascot/DutyStore.kt`), only
+  **Stop** takes it away, and `DeckardAccessibilityService.onServiceConnected` starts this service when the mark
+  is there and he is not. `stop()` therefore sends an action rather than calling `stopService`: a service that is
+  only destroyed cannot tell whether somebody meant it. Sharing text to him starts him too, mark and all.
 
 ### The circle — `mascot/CircleOnScreen.kt`
 

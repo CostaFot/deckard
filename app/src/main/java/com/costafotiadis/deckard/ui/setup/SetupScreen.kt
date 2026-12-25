@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.costafotiadis.deckard.R
 import com.costafotiadis.deckard.accessibility.DeckardAccessibilityService
 import com.costafotiadis.deckard.mascot.DeckardOverlayService
@@ -76,14 +77,13 @@ internal fun SetupScreen(
 
     var isAccessibilityEnabled by remember { mutableStateOf(false) }
     var canDrawOverlays by remember { mutableStateOf(false) }
-    var isDeckardRunning by remember { mutableStateOf(false) }
+    val isDeckardRunning by DeckardOverlayService.isRunning.collectAsStateWithLifecycle()
 
     // Re-read status every time the Activity resumes, so returning from system
     // settings refreshes the indicators.
     LifecycleResumeEffect(Unit) {
         isAccessibilityEnabled = isAccessibilityServiceEnabled(context)
         canDrawOverlays = Settings.canDrawOverlays(context)
-        isDeckardRunning = DeckardOverlayService.isRunning
         onPauseOrDispose {}
     }
 
@@ -101,7 +101,6 @@ internal fun SetupScreen(
         onOpenSettings = onOpenSettings,
         onStartOrStop = {
             if (isDeckardRunning) DeckardOverlayService.stop(context) else DeckardOverlayService.start(context)
-            isDeckardRunning = !isDeckardRunning
         },
     )
 }

@@ -15,6 +15,8 @@ import android.view.accessibility.AccessibilityWindowInfo
 import androidx.core.content.ContextCompat
 import com.costafotiadis.common.FlagProvider
 import com.costafotiadis.common.di.ApplicationCoroutineScope
+import com.costafotiadis.deckard.mascot.DeckardOverlayService
+import com.costafotiadis.deckard.mascot.DutyStore
 import com.costafotiadis.logging.logDebug
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -58,6 +60,9 @@ class DeckardAccessibilityService : AccessibilityService() {
 
     @Inject
     lateinit var trustedWindows: TrustedWindows
+
+    @Inject
+    lateinit var dutyStore: DutyStore
 
     @Inject
     lateinit var flagProvider: FlagProvider
@@ -106,6 +111,20 @@ class DeckardAccessibilityService : AccessibilityService() {
         logDebug { "accessibility service connected" }
         screenTextCapturer.setHandler(::captureScreenText)
         trustedWindows.setHost(this)
+        bringBackDeckard()
+    }
+
+    /**
+     * Has him out again after a restart of the phone or an update of the app. Android has this service back by itself
+     * then, and forgets about his. Some phones may not want one started from here, and that must not take this one down.
+     */
+    private fun bringBackDeckard() {
+        if (!dutyStore.isOnDuty || DeckardOverlayService.isRunning.value) return
+        try {
+            DeckardOverlayService.start(this)
+        } catch (refused: IllegalStateException) {
+            logDebug { "he could not be brought back: $refused" }
+        }
     }
 
     override fun onDestroy() {

@@ -204,6 +204,8 @@ cmd_start() {
     running && { echo "already running"; return; }
     cmd_dismiss
     open_setup
+    # He comes back by himself after an install, which can be only just now.
+    running && { echo "already running"; return; }
     showing "$ADD_KEY" && die "he has no Pangram key; add one in the app, put it in local.properties, or install with a canned verdict"
     tap_button "Start Deckard"
     wait_for 20 "the overlay service" running
